@@ -70,15 +70,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 border-b border-[#1B263B] bg-[#070B13]/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2 lg:px-5">
-        <div className="flex items-center gap-3">
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 lg:px-5">
+        <div className="flex items-center gap-3.5">
           <div
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-red-500/45 bg-[#160B10]"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-red-500/45 bg-[#160B10]"
             aria-hidden="true"
           >
             <svg
               viewBox="0 0 28 28"
-              className="h-5 w-5"
+              className="h-[30px] w-[30px]"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
             >
@@ -103,18 +103,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </svg>
           </div>
 
-          <div className="flex flex-col">
-            <div className="flex items-baseline gap-2.5">
-              <h1 className="text-base font-bold tracking-tight text-slate-50 sm:text-lg">
-                <span className="text-red-500">RED</span> Route
-              </h1>
-              <span className="hidden h-3.5 w-px bg-[#24344E] sm:inline-block" />
-              <p className="text-xs font-medium text-slate-300 sm:text-sm">
-                Extraction, Not Execution
-              </p>
-            </div>
-            <p className="font-mono text-[10px] text-slate-400">
-              Bengaluru Geospatial Rescue Operations Console · 3D Globe ↔ Street Graph
+          <div className="flex flex-col justify-center gap-1">
+            <h1 className="text-2xl font-bold leading-none tracking-tight text-slate-50 sm:text-[26px]">
+              <span className="text-red-500">RED</span> Route
+            </h1>
+            <p className="font-mono text-[11px] leading-tight tracking-wide text-slate-400">
+              Rescue Operations Console
             </p>
           </div>
         </div>

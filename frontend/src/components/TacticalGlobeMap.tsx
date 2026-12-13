@@ -48,6 +48,7 @@ const SOURCE_CORRIDORS = "redroute-corridors";
 const SOURCE_HYBRID = "redroute-hybrid";
 const SOURCE_BASELINE = "redroute-baseline";
 const SOURCE_HUBS = "redroute-hubs";
+const SOURCE_RUMORS = "redroute-rumors";
 
 const LAYER_CORRIDORS_BASE = "rr-corridors-base";
 const LAYER_CORRIDORS_HIT = "rr-corridors-hit";
@@ -61,10 +62,14 @@ const LAYER_HYBRID_AIR = "rr-hybrid-air";
 const LAYER_BASELINE_LINE = "rr-baseline-line";
 
 const LAYER_HUBS_HAZARD_HALO = "rr-hubs-hazard-halo";
-const LAYER_HUBS_RUMOR_HALO = "rr-hubs-rumor-halo";
 const LAYER_HUBS_HOSPITAL_RING = "rr-hubs-hospital-ring";
+const LAYER_HUBS_TARGET_RETICLE = "rr-hubs-target-reticle";
 const LAYER_HUBS_CIRCLES = "rr-hubs-circles";
 const LAYER_HUBS_LABELS = "rr-hubs-labels";
+
+const LAYER_RUMORS_HALO = "rr-rumors-halo";
+const LAYER_RUMORS_BADGE_BG = "rr-rumors-badge-bg";
+const LAYER_RUMORS_BADGE_TEXT = "rr-rumors-badge-text";
 
 const OFFLINE_FALLBACK_STYLE: StyleSpecification = {
   version: 8,
@@ -118,7 +123,7 @@ const LAYER_TOGGLE_ITEMS: Array<{
   { key: "hazards", label: "Hazards", swatchClass: "bg-red-500" },
   { key: "rumors", label: "Rumors", swatchClass: "bg-amber-400" },
   { key: "hybridRoute", label: "Hybrid Route", swatchClass: "bg-sky-400" },
-  { key: "baseline", label: "AI Baseline", swatchClass: "bg-orange-500" },
+  { key: "baseline", label: "AI Baseline", swatchClass: "bg-yellow-400" },
 ];
 
 interface CorridorHoverMeta {
@@ -211,27 +216,36 @@ function buildRoleBadgeMarkerElement(
   hubId: string,
   isDeadEnd: boolean,
 ): HTMLDivElement {
-  const wrap = document.createElement("div");
-  wrap.className = "pointer-events-none flex flex-col items-center";
+  const pill = document.createElement("div");
+  pill.className =
+    "pointer-events-none inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider backdrop-blur-sm shadow-[0_2px_10px_rgba(2,6,23,0.85)]";
+  pill.style.background = "rgba(9, 17, 30, 0.92)";
 
-  if (role === "target") {
-    const ring = document.createElement("span");
-    ring.className = `rr-hazard-pulse absolute -top-2.5 h-5 w-5 rounded-full border-2 ${
-      isDeadEnd ? "border-red-400/80" : "border-cyan-400/80"
-    }`;
-    wrap.appendChild(ring);
+  const indicator = document.createElement("span");
+  if (role === "start") {
+    pill.style.border = "1px solid rgba(52, 211, 153, 0.7)";
+    pill.style.color = "#d1fae5";
+    indicator.className = "h-1.5 w-1.5 rounded-full bg-[#34d399]";
+  } else if (isDeadEnd) {
+    pill.style.border = "1px solid rgba(239, 68, 68, 0.85)";
+    pill.style.color = "#fee2e2";
+    indicator.className = "h-1.5 w-1.5 rounded-full bg-[#ef4444]";
+  } else {
+    pill.style.border = "1px solid rgba(248, 250, 252, 0.75)";
+    pill.style.color = "#f8fafc";
+    indicator.className =
+      "flex h-2 w-2 items-center justify-center rounded-full border border-[#f8fafc]";
+    const core = document.createElement("span");
+    core.className = "h-0.5 w-0.5 rounded-full bg-[#38bdf8]";
+    indicator.appendChild(core);
   }
 
-  const tag = document.createElement("span");
-  tag.className =
-    role === "start"
-      ? "mt-3 rounded border border-emerald-400/70 bg-emerald-950/90 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-200 shadow-md"
-      : isDeadEnd
-        ? "-mt-7 rounded border border-red-400/80 bg-red-950/95 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-red-100 shadow-md"
-        : "-mt-7 rounded border border-cyan-400/75 bg-cyan-950/90 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-cyan-100 shadow-md";
-  tag.textContent = role === "start" ? `${hubId} · START` : `${hubId} · TARGET`;
-  wrap.appendChild(tag);
-  return wrap;
+  const label = document.createElement("span");
+  label.textContent = role === "start" ? `${hubId} · START` : `${hubId} · TARGET`;
+
+  pill.appendChild(indicator);
+  pill.appendChild(label);
+  return pill;
 }
 
 function buildBlockedHaloMarkerElement(): HTMLDivElement {
@@ -245,41 +259,10 @@ function buildBlockedHaloMarkerElement(): HTMLDivElement {
   return wrap;
 }
 
-function buildRumorMarkerElement(): HTMLDivElement {
-  const wrap = document.createElement("div");
-  wrap.className = "pointer-events-none relative flex items-center justify-center";
-
-  const svg = createSvgElement("svg", {
-    width: "36",
-    height: "36",
-    viewBox: "0 0 36 36",
-    "aria-hidden": "true",
-  });
-  const circle = createSvgElement("circle", {
-    cx: "18",
-    cy: "18",
-    r: "14",
-    fill: "rgba(245, 158, 11, 0.12)",
-    stroke: "#f59e0b",
-    "stroke-width": "2.2",
-    "stroke-dasharray": "4 3",
-  });
-  svg.appendChild(circle);
-
-  const badge = document.createElement("span");
-  badge.className =
-    "absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-[#06090F] bg-amber-400 font-mono text-[9px] font-extrabold text-[#06090F]";
-  badge.textContent = "!";
-
-  wrap.appendChild(svg);
-  wrap.appendChild(badge);
-  return wrap;
-}
-
 function buildHospitalPlusMarkerElement(): HTMLDivElement {
   const wrap = document.createElement("div");
   wrap.className =
-    "pointer-events-none flex h-4 w-4 items-center justify-center rounded-full border border-[#2dd4bf] bg-[#0f766e]/95 shadow";
+    "pointer-events-none flex h-4 w-4 items-center justify-center rounded-full border border-[#93c5fd] bg-[#2563eb]/95 shadow";
   const svg = createSvgElement("svg", {
     width: "9",
     height: "9",
@@ -289,7 +272,7 @@ function buildHospitalPlusMarkerElement(): HTMLDivElement {
   const cross = createSvgElement("path", {
     d: "M 5 1.5 V 8.5 M 1.5 5 H 8.5",
     stroke: "#ffffff",
-    "stroke-width": "2",
+    "stroke-width": "2.1",
     "stroke-linecap": "round",
   });
   svg.appendChild(cross);
@@ -757,6 +740,23 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
       });
     }
 
+    const rumorFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];
+    for (const rumorId of rumorNodeSet) {
+      const node = nodeMap.get(rumorId);
+      if (!node) continue;
+      rumorFeatures.push({
+        type: "Feature",
+        geometry: {
+          type: "Point",
+          coordinates: [node.lng, node.lat],
+        },
+        properties: {
+          id: node.id.toUpperCase(),
+          name: node.name,
+        },
+      });
+    }
+
     return {
       corridors: {
         type: "FeatureCollection" as const,
@@ -765,6 +765,10 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
       hubs: {
         type: "FeatureCollection" as const,
         features: hubFeatures,
+      },
+      rumors: {
+        type: "FeatureCollection" as const,
+        features: rumorFeatures,
       },
       hybrid: {
         type: "FeatureCollection" as const,
@@ -904,8 +908,11 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
     setVis(LAYER_BASELINE_LINE, vis.baseline);
 
     setVis(LAYER_HUBS_HAZARD_HALO, vis.hazards);
-    setVis(LAYER_HUBS_RUMOR_HALO, vis.rumors);
+    setVis(LAYER_RUMORS_HALO, vis.rumors);
+    setVis(LAYER_RUMORS_BADGE_BG, vis.rumors);
+    setVis(LAYER_RUMORS_BADGE_TEXT, vis.rumors);
     setVis(LAYER_HUBS_HOSPITAL_RING, vis.hubs);
+    setVis(LAYER_HUBS_TARGET_RETICLE, vis.hubs);
     setVis(LAYER_HUBS_CIRCLES, vis.hubs);
     setVis(LAYER_HUBS_LABELS, vis.hubs);
   }, []);
@@ -928,6 +935,9 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
     );
     (map.getSource(SOURCE_HUBS) as GeoJSONSource | undefined)?.setData(
       payloads.hubs,
+    );
+    (map.getSource(SOURCE_RUMORS) as GeoJSONSource | undefined)?.setData(
+      payloads.rumors,
     );
 
     syncLayerVisibilityOnMap(map, layersVisibleRef.current);
@@ -958,6 +968,13 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
       }
       if (!map.getSource(SOURCE_HUBS)) {
         map.addSource(SOURCE_HUBS, {
+          type: "geojson",
+          data: emptyFeatureCollection(),
+          promoteId: "id",
+        });
+      }
+      if (!map.getSource(SOURCE_RUMORS)) {
+        map.addSource(SOURCE_RUMORS, {
           type: "geojson",
           data: emptyFeatureCollection(),
           promoteId: "id",
@@ -1116,19 +1133,19 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
         },
       });
 
-      // AI-Only Baseline Overlay (dashed orange)
+      // AI-Only Baseline Overlay (clean yellow dotted line so cyan Hybrid route shows through gaps)
       addBelowLabels({
         id: LAYER_BASELINE_LINE,
         type: "line",
         source: SOURCE_BASELINE,
         layout: {
-          "line-cap": "butt",
+          "line-cap": "round",
           "line-join": "round",
         },
         paint: {
-          "line-color": "#f97316",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 2, 2, 11, 4.2],
-          "line-dasharray": [2.5, 1.5],
+          "line-color": "#fde047",
+          "line-width": 3,
+          "line-dasharray": [0.8, 2.2],
           "line-opacity": 0.95,
         },
       });
@@ -1148,28 +1165,28 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
       });
 
       addAboveLabels({
-        id: LAYER_HUBS_RUMOR_HALO,
-        type: "circle",
-        source: SOURCE_HUBS,
-        filter: ["==", ["get", "isRumor"], true],
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 6, 11, 14],
-          "circle-color": "rgba(245, 158, 11, 0.14)",
-          "circle-stroke-color": "#f59e0b",
-          "circle-stroke-width": 1.6,
-        },
-      });
-
-      addAboveLabels({
         id: LAYER_HUBS_HOSPITAL_RING,
         type: "circle",
         source: SOURCE_HUBS,
         filter: ["==", ["get", "category"], "hospital"],
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5, 11, 11.5],
-          "circle-color": "rgba(45, 212, 191, 0.16)",
-          "circle-stroke-color": "#2dd4bf",
-          "circle-stroke-width": 1.5,
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5.2, 11, 12],
+          "circle-color": "rgba(37, 99, 235, 0.22)",
+          "circle-stroke-color": "#2563eb",
+          "circle-stroke-width": 1.8,
+        },
+      });
+
+      addAboveLabels({
+        id: LAYER_HUBS_TARGET_RETICLE,
+        type: "circle",
+        source: SOURCE_HUBS,
+        filter: ["==", ["get", "isTarget"], true],
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5.5, 10, 12.5, 14, 15.5],
+          "circle-color": "rgba(9, 17, 30, 0.18)",
+          "circle-stroke-color": ["case", ["get", "isDeadEnd"], "#ef4444", "#f8fafc"],
+          "circle-stroke-width": 1.8,
         },
       });
 
@@ -1183,23 +1200,23 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["linear"],
             ["zoom"],
             2,
-            ["case", ["==", ["get", "id"], "B01"], 4.2, 2.4],
+            ["case", ["==", ["get", "id"], "B01"], 4.4, 2.5],
             10,
             [
               "case",
               ["any", ["get", "isStart"], ["get", "isTarget"], ["get", "isBlocked"]],
-              8,
+              8.2,
               ["==", ["get", "category"], "hospital"],
-              7,
+              7.2,
               5.2,
             ],
             14,
             [
               "case",
               ["any", ["get", "isStart"], ["get", "isTarget"], ["get", "isBlocked"]],
-              10,
+              10.2,
               ["==", ["get", "category"], "hospital"],
-              8.5,
+              8.8,
               6.5,
             ],
           ],
@@ -1208,11 +1225,13 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isBlocked"],
             "#7f1d1d",
             ["get", "isStart"],
-            "#065f46",
+            "#09111e",
             ["get", "isTarget"],
-            ["case", ["get", "isDeadEnd"], "#7f1d1d", "#0e7490"],
+            ["case", ["get", "isDeadEnd"], "#7f1d1d", "#09111e"],
+            ["==", ["get", "category"], "hq"],
+            "#09111e",
             ["==", ["get", "category"], "hospital"],
-            "#0f766e",
+            "#f8fafc",
             ["get", "isOnHybrid"],
             "#1d4ed8",
             "#0f172a",
@@ -1222,19 +1241,28 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isBlocked"],
             "#ef4444",
             ["get", "isStart"],
-            "#10b981",
+            "#34d399",
             ["get", "isTarget"],
-            ["case", ["get", "isDeadEnd"], "#ef4444", "#22d3ee"],
+            ["case", ["get", "isDeadEnd"], "#ef4444", "#38bdf8"],
+            ["==", ["get", "category"], "hq"],
+            "#34d399",
             ["==", ["get", "category"], "hospital"],
-            "#2dd4bf",
+            "#2563eb",
             ["get", "isOnHybrid"],
             "#60a5fa",
             "#64748b",
           ],
           "circle-stroke-width": [
             "case",
-            ["any", ["get", "isStart"], ["get", "isTarget"], ["get", "isBlocked"]],
-            2.4,
+            [
+              "any",
+              ["get", "isStart"],
+              ["get", "isTarget"],
+              ["get", "isBlocked"],
+              ["==", ["get", "category"], "hospital"],
+              ["==", ["get", "category"], "hq"],
+            ],
+            2.5,
             1.6,
           ],
         },
@@ -1264,15 +1292,67 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isBlocked"],
             "#fca5a5",
             ["get", "isStart"],
-            "#6ee7b7",
+            "#d1fae5",
             ["get", "isTarget"],
-            "#67e8f9",
+            ["case", ["get", "isDeadEnd"], "#fca5a5", "#f8fafc"],
+            ["==", ["get", "category"], "hq"],
+            "#d1fae5",
             ["==", ["get", "category"], "hospital"],
-            "#99f6e4",
+            "#e0f2fe",
             "#cbd5e1",
           ],
           "text-halo-color": "#050912",
           "text-halo-width": 1.8,
+        },
+      } as LayerSpecification);
+
+      // WebGL-anchored Rumor layers (caution ring + [12, -12] '!' badge bound to SOURCE_RUMORS)
+      addAboveLabels({
+        id: LAYER_RUMORS_HALO,
+        type: "circle",
+        source: SOURCE_RUMORS,
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 7.5, 11, 16],
+          "circle-color": "rgba(245, 158, 11, 0.14)",
+          "circle-stroke-color": "#f59e0b",
+          "circle-stroke-width": 2.2,
+        },
+      });
+
+      addAboveLabels({
+        id: LAYER_RUMORS_BADGE_BG,
+        type: "circle",
+        source: SOURCE_RUMORS,
+        paint: {
+          "circle-radius": 7.5,
+          "circle-color": "#f59e0b",
+          "circle-stroke-color": "#06090f",
+          "circle-stroke-width": 1.6,
+          "circle-translate": [12, -12],
+          "circle-translate-anchor": "viewport",
+        },
+      });
+
+      const rumorTextLayout: Record<string, unknown> = {
+        "text-field": "!",
+        "text-size": 11,
+        "text-anchor": "center",
+        "text-allow-overlap": true,
+        "text-ignore-placement": true,
+      };
+      if (symbolTextFont) {
+        rumorTextLayout["text-font"] = symbolTextFont;
+      }
+
+      addAboveLabels({
+        id: LAYER_RUMORS_BADGE_TEXT,
+        type: "symbol",
+        source: SOURCE_RUMORS,
+        layout: rumorTextLayout as LayerSpecification["layout"],
+        paint: {
+          "text-color": "#06090f",
+          "text-translate": [12, -12],
+          "text-translate-anchor": "viewport",
         },
       } as LayerSpecification);
     },
@@ -1545,7 +1625,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
         .addTo(map);
       nextMarkers.push(beacon);
     } else {
-      // 2. City-level tactical markers
+      // 2. City-level tactical markers (Rumors rendered in WebGL via SOURCE_RUMORS)
       if (layersVisible.hazards) {
         for (const blockedId of effectiveBlockedNodeSet) {
           const node = nodeMap.get(blockedId);
@@ -1557,20 +1637,6 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             .setLngLat([node.lng, node.lat])
             .addTo(map);
           nextMarkers.push(halo);
-        }
-      }
-
-      if (layersVisible.rumors) {
-        for (const rumorId of rumorNodeSet) {
-          const node = nodeMap.get(rumorId);
-          if (!node) continue;
-          const rumorMarker = new Marker({
-            element: buildRumorMarkerElement(),
-            anchor: "center",
-          })
-            .setLngLat([node.lng, node.lat])
-            .addTo(map);
-          nextMarkers.push(rumorMarker);
         }
       }
 
@@ -1593,6 +1659,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
           const startMarker = new Marker({
             element: buildRoleBadgeMarkerElement("start", startHub.id, false),
             anchor: "center",
+            offset: [0, -26],
           })
             .setLngLat([startHub.lng, startHub.lat])
             .addTo(map);
@@ -1608,6 +1675,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
               Boolean(hybridRoute?.error),
             ),
             anchor: "center",
+            offset: [0, -26],
           })
             .setLngLat([targetHub.lng, targetHub.lat])
             .addTo(map);
@@ -1883,17 +1951,17 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
               aria-labelledby="baseline-toggle-label"
               disabled={baselineToggleDisabled}
               onClick={() => onToggleBaseline?.(!baselineEnabled)}
-              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 ${
                 baselineToggleDisabled
                   ? "cursor-not-allowed border-[#24344E] bg-[#101929] opacity-50"
                   : baselineEnabled
-                    ? "cursor-pointer border-orange-400 bg-orange-600"
-                    : "cursor-pointer border-[#314566] bg-[#131F33] hover:border-orange-400/60"
+                    ? "cursor-pointer border-yellow-300 bg-yellow-400"
+                    : "cursor-pointer border-[#314566] bg-[#131F33] hover:border-yellow-400/60"
               }`}
             >
               <span
-                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-150 ${
-                  baselineEnabled ? "translate-x-4" : "translate-x-0.5"
+                className={`inline-block h-3.5 w-3.5 transform rounded-full transition-transform duration-150 ${
+                  baselineEnabled ? "translate-x-4 bg-[#070E1B]" : "translate-x-0.5 bg-white"
                 }`}
               />
             </button>
@@ -2040,14 +2108,14 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
 
                 {/* AI-Only Baseline Row */}
                 {(baselineLoading || baselineResult) && (
-                  <div className="mt-1.5 rounded border border-orange-500/35 bg-[#160F08]/90 px-2.5 py-1.5">
+                  <div className="mt-1.5 rounded border border-yellow-400/40 bg-[#141106]/92 px-2.5 py-1.5">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-orange-200">
-                        <Cpu className="h-3 w-3 text-orange-400" />
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-yellow-200">
+                        <Cpu className="h-3 w-3 text-yellow-400" />
                         <span>AI-Only (Agnes)</span>
                       </span>
                       {baselineLoading ? (
-                        <Loader2 className="h-3 w-3 animate-spin text-orange-300" />
+                        <Loader2 className="h-3 w-3 animate-spin text-yellow-300" />
                       ) : (
                         aiStatusBadge
                       )}
@@ -2063,7 +2131,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
                               : "—"}
                           </span>
                           <span className="text-slate-500">·</span>
-                          <span className="text-orange-300">
+                          <span className="text-yellow-300">
                             Actual:{" "}
                             {baselineResult.actual_time_mins !== null
                               ? `${baselineResult.actual_time_mins}m`

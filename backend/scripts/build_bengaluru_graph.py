@@ -15,7 +15,7 @@ OUTPUT_PATH = BACKEND_DIR / "data" / "regions" / "bengaluru_graph.json"
 
 OSRM_URL_TEMPLATE = (
     "https://router.project-osrm.org/route/v1/driving/"
-    "{lng1},{lat1};{lng2},{lat2}?overview=simplified&geometries=geojson"
+    "{waypoints}?overview=simplified&geometries=geojson"
 )
 OSRM_TIMEOUT_SECONDS = 5.0
 OSRM_PACING_SECONDS = 1.0
@@ -410,10 +410,11 @@ CORRIDORS: list[dict[str, Any]] = [
         "aliases": ["Commercial Street Road"],
     },
     {
-        "u": "B04",
-        "v": "B06",
+        "u": "B06",
+        "v": "B04",
         "label": "Residency Road",
         "aliases": ["Residency Rd"],
+        "via": [[77.6002, 12.9679], [77.6037, 12.9704]],
     },
     {
         "u": "B03",
@@ -718,6 +719,17 @@ def _compute_urban_weight_mins(distance_km: float, osrm_duration_s: float | None
     return max(2, int(round(blended)))
 
 
+def _build_osrm_url(
+    u_hub: dict[str, Any],
+    v_hub: dict[str, Any],
+    via: list[list[float]] | None = None,
+) -> str:
+    """Build an OSRM route URL spanning u -> via waypoints -> v."""
+    points = [[u_hub["lng"], u_hub["lat"]], *(via or []), [v_hub["lng"], v_hub["lat"]]]
+    waypoints = ";".join(f"{float(pt[0])},{float(pt[1])}" for pt in points)
+    return OSRM_URL_TEMPLATE.format(waypoints=waypoints)
+
+
 def fetch_corridors_geometry(allow_full_fallback: bool = False) -> tuple[list[dict[str, Any]], int, int]:
     """Fetch curved driving polylines once via public OSRM with polite pacing and fallback."""
     hub_map = {h["id"]: h for h in HUBS}
@@ -730,12 +742,7 @@ def fetch_corridors_geometry(allow_full_fallback: bool = False) -> tuple[list[di
         for idx, corridor in enumerate(CORRIDORS):
             u, v = corridor["u"], corridor["v"]
             u_hub, v_hub = hub_map[u], hub_map[v]
-            url = OSRM_URL_TEMPLATE.format(
-                lng1=u_hub["lng"],
-                lat1=u_hub["lat"],
-                lng2=v_hub["lng"],
-                lat2=v_hub["lat"],
-            )
+            url = _build_osrm_url(u_hub, v_hub, corridor.get("via"))
 
             coords: list[list[float]] | None = None
             distance_km: float | None = None
