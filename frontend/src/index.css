@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #06090f;
+    color: #f1f5f9;
+    font-family: "Fira Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+}
+
+.tactical-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.tactical-scroll::-webkit-scrollbar-track {
+  background: #070d17;
+}
+
+.tactical-scroll::-webkit-scrollbar-thumb {
+  background: #223049;
+  border-radius: 3px;
+}
+
+.tactical-scroll::-webkit-scrollbar-thumb:hover {
+  background: #33486d;
+}
+
+.tactical-grid-backdrop {
+  background-image:
+    linear-gradient(to right, rgba(30, 45, 72, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 45, 72, 0.22) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+@keyframes tacticalPulse {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.18);
+  }
+}
+
+.target-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tacticalPulse 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .target-pulse-ring {
+    animation: none;
+  }
+}
