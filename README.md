@@ -27,6 +27,16 @@ Delegating shortest-path computation directly to an LLM introduces structural fa
 | **Severed Network Behavior** | May hallucinate a path when target is unreachable | Explicitly returns `NO FEASIBLE ROUTE AVAILABLE.` |
 | **Routing Execution Latency** | ~1–4+ seconds per query | `< 1 ms` deterministic NetworkX computation |
 
+### Pre-Build Empirical Stress Test (Why Hybrid + Failover)
+
+Pre-build feasibility benchmarks on `agnes-3.0-flash` (`temperature=0.0`) against an initial 25-node bidirectional cyclic grid motivated decoupling extraction from routing and scaling to the final 28-hub, 57-corridor Bengaluru arterial graph:
+
+| Benchmark | Observed Result (`agnes-3.0-flash`) | Engineering Decision Driven |
+| :--- | :--- | :--- |
+| **Standalone Graph Pathfinding (25-node cyclic grid, 5 trials)** | `0%` (`0/5`) optimal paths: `40%` (`2/5`) hallucinated edges, `20%` (`1/5`) blocked-road crossings, `60%` (`3/5`) ETA arithmetic errors, and `+32` to `+53` min detours (`533–4484 ms`) | Moved 100% of pathfinding to deterministic NetworkX Dijkstra (`< 1 ms`) and built the on-demand AI-Only baseline validator |
+| **High-Density Structured Extraction** | Valid JSON extraction in `0.49–0.72 s` on contradictory transcripts and `1.79 s` (`100/100` roads, `1,519` chars, zero truncation) on bulk payloads | Scoped `agnes-3.0-flash` strictly to `/api/extract` with verbatim `evidence_quote` grounding and HITL review |
+| **Concurrency & Rate-Limit Sweep** | `~6×` latency spike (`4.54–4.69 s`) past `12` concurrent requests; HTTP `429` wall at `17/35` simultaneous hits (`18/35` failed) | Set `OPENAI_SDK_MAX_RETRIES = 0`, bounded `tenacity` backoff (`max_attempts=3`, `15.0s`/`20.0s` timeouts), added `429`/`503` fault toggles, and built **Zero-AI Manual Entry Mode** |
+
 ### Why a 28-Hub, 57-Corridor Arterial Emergency Backbone
 
 Routing operates over 28 vetted emergency hubs (`hq`, `hospital`, `junction`, `shelter`, `hub` from `B01` to `B28`) connected by 57 bidirectional arterial corridors (`backend/data/regions/bengaluru_graph.json`) rather than unmonitored residential side streets:
