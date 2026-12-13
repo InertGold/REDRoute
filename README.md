@@ -52,21 +52,51 @@ Routing operates over 28 vetted emergency hubs (`hq`, `hospital`, `junction`, `s
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    T["Unstructured Radio Transcript"] --> E["FastAPI /api/extract (agnes-3.0-flash)"]
-    E -->|"invalid_input"| LOCK["Dispatch Locked (More Intel Required)"]
-    E -->|"API Fault / Exhausted Retries"| MAN["Manual Entry Mode (Zero-AI Fallback)"]
-    E -->|"valid_intel"| PROV["Verbatim Provenance & HITL Gate"]
-    MAN --> PROV
-    LOCK -.->|"Operator Override"| MAN
-    CORRIDOR_CLICK["Map Corridor Click Override"] --> PROV
-    PROV -->|"Approve & Route"| PHYS["Vehicle Physics Filter (Ground vs. Air)"]
-    PHYS -->|"POST /api/route"| DIJK["NetworkX Dijkstra (Bengaluru 28-Hub / 57-Edge OSRM Graph)"]
-    DIJK --> MAP["MapLibre 3D Console (Fiord + OSRM Corridors)"]
-    DIJK --> LOG["SQLite Audit Log (red_route_logs.db)"]
-    DIJK -.->|"On-Demand Audit Toggle"| BASE["AI-Only Baseline Validator (POST /api/route/baseline)"]
-    BASE -.->|"Violation Flags & Midpoints"| MAP
-    BASE -.-> LOG
+flowchart TD
+    subgraph S1["1. Intake & LLM Extraction"]
+        T["Unstructured Radio Transcript"] --> E["POST /api/extract<br/>agnes-3.0-flash"]
+        E -->|"invalid_input"| LOCK["Dispatch Locked<br/>More Intel Required"]
+        E -->|"API Fault / Retries Exhausted"| MAN["Manual Entry Mode<br/>Zero-AI Offline Fallback"]
+        LOCK -.->|"Operator Override"| MAN
+    end
+
+    subgraph S2["2. Human-in-the-Loop Gate"]
+        E -->|"valid_intel"| HITL["Verbatim Provenance & HITL Gate<br/>Verify Hubs, Assets & Hazards"]
+        MAN --> HITL
+        CLICK["Map Corridor Click<br/>Direct Block Override"] --> HITL
+    end
+
+    subgraph S3["3. Deterministic Routing Engine"]
+        HITL -->|"Approve & Route"| PHYS["Vehicle Physics Filter<br/>Ground vs. Air"]
+        PHYS -->|"POST /api/route"| DIJK["NetworkX Dijkstra<br/>28-Hub / 57-Edge OSRM Graph"]
+    end
+
+    subgraph S4["4. Tactical Console & Safety Audit"]
+        DIJK --> MAP["MapLibre 3D Console<br/>Fiord + OSRM Corridors"]
+        DIJK --> LOG["SQLite Audit Log<br/>red_route_logs.db"]
+        DIJK -.->|"On-Demand Audit Toggle"| BASE["AI-Only Baseline Validator<br/>POST /api/route/baseline"]
+        BASE -.->|"Violation Pins & Verdict"| MAP
+        BASE -.-> LOG
+    end
+
+    classDef llm fill:#2e1065,stroke:#a855f7,color:#f3e8ff,stroke-width:1.5px
+    classDef fallback fill:#451a03,stroke:#f59e0b,color:#fef3c7,stroke-width:1.5px
+    classDef hitl fill:#172554,stroke:#3b82f6,color:#dbeafe,stroke-width:1.5px
+    classDef engine fill:#083344,stroke:#06b6d4,color:#cffafe,stroke-width:1.5px
+    classDef output fill:#064e3b,stroke:#10b981,color:#d1fae5,stroke-width:1.5px
+    classDef audit fill:#450a0a,stroke:#ef4444,color:#fee2e2,stroke-width:1.5px
+
+    class T,E llm
+    class LOCK,MAN fallback
+    class HITL,CLICK hitl
+    class PHYS,DIJK engine
+    class MAP,LOG output
+    class BASE audit
+
+    style S1 fill:none,stroke:#475569,stroke-dasharray:4 4
+    style S2 fill:none,stroke:#475569,stroke-dasharray:4 4
+    style S3 fill:none,stroke:#475569,stroke-dasharray:4 4
+    style S4 fill:none,stroke:#475569,stroke-dasharray:4 4
 ```
 
 ---
