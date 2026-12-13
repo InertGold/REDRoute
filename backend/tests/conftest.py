@@ -20,34 +20,48 @@ from schemas import HazardInput  # noqa: E402
 
 @pytest.fixture
 def canonical_graph():
-    """Return a fresh deterministic copy of the canonical 25-node disaster grid."""
+    """Return a fresh deterministic copy of the 28-hub Bengaluru arterial road network."""
     return build_canonical_graph()
 
 
 @pytest.fixture
-def highway9_flood_hazards() -> list[HazardInput]:
-    """Return a ground-only flood on Highway 9 (S8 <-> S9)."""
+def scenario1_flood_hazards() -> list[HazardInput]:
+    """Scenario 1 hazards: Domlur Flyover collapsed + Silk Board Flyover & ORR flooded."""
     return [
         HazardInput(
-            location="Highway 9",
+            location="Domlur Flyover",
+            hazard="flyover structural collapse",
+            blocks_ground=True,
+            blocks_air=False,
+            evidence_quote="Domlur Flyover has collapsed; no ground traffic.",
+        ),
+        HazardInput(
+            location="Silk Board Flyover",
             hazard="knee-deep flood water",
             blocks_ground=True,
             blocks_air=False,
-            evidence_quote="Highway 9 is flooded; ambulances cannot pass.",
-        )
+            evidence_quote="Silk Board Flyover is flooded; ground vehicles blocked.",
+        ),
+        HazardInput(
+            location="Outer Ring Road",
+            hazard="waterlogging across ORR carriageway",
+            blocks_ground=True,
+            blocks_air=False,
+            evidence_quote="Outer Ring Road is flooded; drones can still fly over.",
+        ),
     ]
 
 
 @pytest.fixture
-def highway9_air_and_ground_hazards() -> list[HazardInput]:
-    """Return a severe hazard on Highway 9 that blocks both ground and air assets."""
+def silk_board_air_and_ground_hazards() -> list[HazardInput]:
+    """Return a severe hazard on Silk Board Flyover & Koramangala blocking ground and air."""
     return [
         HazardInput(
-            location="Highway 9",
-            hazard="downed power lines and chemical smoke plume",
+            location="Silk Board Flyover",
+            hazard="downed high-voltage lines and chemical smoke plume",
             blocks_ground=True,
             blocks_air=True,
-            evidence_quote="Power lines and toxic smoke block Highway 9 air and ground.",
+            evidence_quote="High-voltage wires and chemical smoke block Silk Board Flyover air and ground.",
         )
     ]
 

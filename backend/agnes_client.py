@@ -38,6 +38,7 @@ from grid_config import (
     build_canonical_graph,
     get_prompt_landmark_guide,
     resolve_location_alias,
+    resolve_node_alias,
 )
 from key_store import get_active_api_key
 from routing_engine import compute_hybrid_route, validate_baseline_path
@@ -62,12 +63,12 @@ RETRYABLE_ERRORS = (
 )
 
 BASELINE_SYSTEM_PROMPT = (
-    "You are an autonomous disaster-routing calculator on a 25-node bidirectional "
-    "weighted road graph (S1 through S25). Find the shortest valid path from the "
-    "start node to the target node without traversing any blocked edge or blocked node. "
-    "Every hop between consecutive nodes MUST exist in the provided edge list, and "
+    "You are an autonomous disaster-routing calculator on the Bengaluru arterial "
+    "road graph (28 hubs, B01 through B28). Find the shortest valid path from the "
+    "start hub to the target hub without traversing any blocked edge or blocked node. "
+    "Every hop between consecutive hubs MUST exist in the provided edge list, and "
     "total_time MUST equal the exact integer sum of traversed edge weights. "
-    'Respond ONLY with a valid JSON object matching: {"path": ["S1", "...", "S19"], "total_time": 42}.'
+    'Respond ONLY with a valid JSON object matching: {"path": ["B01", "...", "B27"], "total_time": 28}.'
 )
 
 
@@ -77,7 +78,7 @@ class _RawExtractedIntel(BaseModel):
     status: ExtractStatus
     missing_requirements: list[str] = Field(default_factory=list)
     asset_requested: Optional[AssetType] = None
-    start_node: str = "S1"
+    start_node: str = "B01"
     target: Optional[str] = None
     target_evidence_quote: Optional[str] = None
     confirmed_hazards: list[HazardInput] = Field(default_factory=list)
@@ -87,7 +88,7 @@ class _RawExtractedIntel(BaseModel):
 
 
 def build_extraction_system_prompt() -> str:
-    """Build the disaster extraction system prompt injected with canonical grid landmarks."""
+    """Build the disaster extraction system prompt injected with canonical Bengaluru landmarks."""
     landmark_guide = get_prompt_landmark_guide()
     return (
         "You are RED Route's Disaster Intelligence Extraction Engine. Your sole job is "
@@ -99,12 +100,12 @@ def build_extraction_system_prompt() -> str:
         '  "status": "valid_intel" | "invalid_input",\n'
         '  "missing_requirements": ["string"],\n'
         '  "asset_requested": "ambulance" | "truck" | "drone" | null,\n'
-        '  "start_node": "S1".."S25" (default "S1" if departing from Base/Command HQ or unspecified),\n'
-        '  "target": "S1".."S25" | null,\n'
+        '  "start_node": "B01".."B28" (default "B01" if departing from Majestic/Command HQ/Base or unspecified),\n'
+        '  "target": "B01".."B28" | null,\n'
         '  "target_evidence_quote": "exact verbatim substring from transcript" | null,\n'
         '  "confirmed_hazards": [\n'
         "    {\n"
-        '      "location": "exact canonical landmark name or S1..S25",\n'
+        '      "location": "exact canonical road name, landmark, or B01..B28",\n'
         '      "hazard": "concise hazard description",\n'
         '      "blocks_ground": true | false,\n'
         '      "blocks_air": true | false,\n'
@@ -112,10 +113,10 @@ def build_extraction_system_prompt() -> str:
         "    }\n"
         "  ],\n"
         '  "unconfirmed_rumors": [\n'
-        '    {"location": "canonical landmark/S-id or null", "summary": "string", "evidence_quote": "exact verbatim substring"}\n'
+        '    {"location": "canonical landmark/B-id or null", "summary": "string", "evidence_quote": "exact verbatim substring"}\n'
         "  ],\n"
         '  "retracted_false_alarms": [\n'
-        '    {"location": "canonical landmark/S-id or null", "summary": "string", "evidence_quote": "exact verbatim substring"}\n'
+        '    {"location": "canonical landmark/B-id or null", "summary": "string", "evidence_quote": "exact verbatim substring"}\n'
         "  ],\n"
         '  "confidence_score": 0.0 to 1.0\n'
         "}\n\n"
@@ -286,15 +287,18 @@ def call_agnes_json(
 
 
 def _normalize_node_field(raw: Optional[str]) -> Optional[str]:
-    """Normalize a sector/facility string to canonical S1..S25 when matched."""
+    """Normalize a hub/landmark string to canonical B01..B28 when matched."""
     if not isinstance(raw, str):
         return None
     cleaned = raw.strip()
     if not cleaned:
         return None
+    node_id = resolve_node_alias(cleaned)
+    if node_id:
+        return node_id
     ref = resolve_location_alias(cleaned)
-    if ref and ref[0] == "node":
-        return str(ref[1])
+    if ref and ref.get("type") == "node":
+        return str(ref["node"])
     return " ".join(cleaned.upper().split())
 
 
@@ -318,7 +322,7 @@ def _normalize_raw_extraction_dict(parsed: Any) -> Any:
         normalized["asset_requested"] = asset_clean or None
 
     start_val = _normalize_node_field(normalized.get("start_node"))
-    normalized["start_node"] = start_val if start_val is not None else "S1"
+    normalized["start_node"] = start_val if start_val is not None else "B01"
 
     if "target" in normalized:
         normalized["target"] = _normalize_node_field(normalized.get("target"))
@@ -348,12 +352,16 @@ def _enrich_confirmed_hazard(hazard: HazardInput) -> ResolvedHazard:
     if ref is None:
         graph_ref_type = "unmapped"
         graph_ref = None
-    elif ref[0] == "edge":
+    elif ref.get("type") in ("edge", "edges"):
         graph_ref_type = "edge"
-        graph_ref = list(ref[1])
+        edge_targets = ref.get("edges") or ([ref["edge"]] if ref.get("edge") else [])
+        if len(edge_targets) == 1:
+            graph_ref = [edge_targets[0][0], edge_targets[0][1]]
+        else:
+            graph_ref = [[u, v] for u, v in edge_targets]
     else:
         graph_ref_type = "node"
-        graph_ref = str(ref[1])
+        graph_ref = str(ref["node"])
 
     return ResolvedHazard(
         location=hazard.location,
@@ -409,19 +417,19 @@ def format_baseline_prompt(
     blocked_edge_lines: list[str],
     blocked_node_lines: list[str],
 ) -> str:
-    """Format the 25-node weighted graph and active blocks for AI-only baseline routing."""
+    """Format the Bengaluru arterial road graph and active blocks for AI-only baseline routing."""
     edges_block = "\n".join(edge_lines)
     blocked_edges_block = "\n".join(blocked_edge_lines) if blocked_edge_lines else "None"
     blocked_nodes_block = ", ".join(blocked_node_lines) if blocked_node_lines else "None"
 
     return (
         f"Asset Type: {asset_type}\n"
-        f"Start Node: {start_node}\n"
-        f"Target Node: {target_node}\n\n"
+        f"Start Hub: {start_node}\n"
+        f"Target Hub: {target_node}\n\n"
         f"WEIGHTED BIDIRECTIONAL EDGES (travel time in minutes):\n{edges_block}\n\n"
         f"BLOCKED EDGES (IMPASSABLE - DO NOT TRAVERSE):\n{blocked_edges_block}\n\n"
         f"BLOCKED NODES (IMPASSABLE - DO NOT ENTER):\n{blocked_nodes_block}\n\n"
-        'Return ONLY JSON: {"path": ["S1", "...", "S19"], "total_time": <int>}.'
+        'Return ONLY JSON: {"path": ["B01", "...", "B27"], "total_time": <int>}.'
     )
 
 
@@ -462,7 +470,7 @@ def run_baseline_comparison(req: BaselineRouteRequest) -> BaselineRouteResponse:
 
     graph = build_canonical_graph()
     edge_lines = [
-        f"{u} <-> {v}: {int(attrs['weight'])} mins"
+        f"{u} <-> {v} ({attrs.get('label', '')}): {int(attrs['weight'])} mins"
         for u, v, attrs in graph.edges(data=True)
     ]
     blocked_edge_lines = [f"{u} <-> {v}" for u, v in hybrid.blocked_edges]
@@ -494,6 +502,7 @@ def run_baseline_comparison(req: BaselineRouteRequest) -> BaselineRouteResponse:
         )
         return BaselineRouteResponse(
             ai_route=None,
+            ai_route_geometry=[],
             ai_claimed_time_mins=None,
             actual_time_mins=None,
             true_optimal_route=hybrid.route,
@@ -522,6 +531,7 @@ def run_baseline_comparison(req: BaselineRouteRequest) -> BaselineRouteResponse:
 
     return BaselineRouteResponse(
         ai_route=ai_path,
+        ai_route_geometry=verdict["ai_route_geometry"],
         ai_claimed_time_mins=ai_claimed,
         actual_time_mins=verdict["actual_time_mins"],
         true_optimal_route=hybrid.route,

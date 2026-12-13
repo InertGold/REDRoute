@@ -25,13 +25,19 @@ TENACITY_WAIT_MAX_SECONDS: float = 6.0
 # --- Offline Benchmark Pacing (Protects ~12-req Queue Cliff & 17/35 429 Wall) ---
 EVAL_PACING_SECONDS: float = 1.25
 
-# --- Canonical 25-Node Synthetic Grid ---
+# --- Canonical 25-Node Synthetic Grid (Legacy Reference) ---
 GRID_ROWS: int = 5
 GRID_COLS: int = 5
 GRID_SEED: int = 101
 SVG_SIZE: int = 600
 SVG_PADDING: int = 60
 SVG_STEP: int = 120  # Produces coordinates 60, 180, 300, 420, 540
+
+# --- Pluggable Region Pack Configuration ---
+DATA_DIR: Path = BASE_DIR / "data"
+REGIONS_DIR: Path = DATA_DIR / "regions"
+DEFAULT_REGION_ID: str = os.getenv("RED_ROUTE_REGION", "bengaluru")
+DRONE_SPEED_KMH: float = 55.0
 
 # --- Cost & Feasibility Telemetry Reference Constants ---
 ACTUAL_TIER_COST_PER_1M_INPUT: float = 0.0

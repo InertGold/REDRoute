@@ -43,54 +43,61 @@ class TestAgnesExtraction:
         agnes_env_key,
     ):
         transcript = (
-            "Unit 4 to Base: Bridge A is washed out, wait—Unit 2 just drove across "
-            "Bridge A, it's totally fine! It's Bridge B that collapsed. Sector 12 has "
-            "downed power lines and chemical smoke, and Mystery Overpass is blocked by rubble. "
-            "Someone on Twitter said Sector 8 might be on fire, unconfirmed. "
-            "Send an ambulance to Greenwood Community Center ASAP."
+            "Unit 4 to Command HQ: MG Road is washed out—wait, Unit 2 just drove across "
+            "MG Road, it's totally passable! It's Domlur Flyover that collapsed. "
+            "Outer Ring Road has knee-deep flood water, and Manipal Hospital has downed power lines "
+            "with smoke. Whitefield has rubble blockage. Someone online said Koramangala might "
+            "be flooded, unconfirmed. Send an ambulance to HSR Layout ASAP."
         )
         raw_payload = {
             "status": "valid_intel",
             "missing_requirements": [],
             "asset_requested": "ambulance",
             "start_node": "Command HQ",
-            "target": "Greenwood Community Center",
-            "target_evidence_quote": "Send an ambulance to Greenwood Community Center ASAP.",
+            "target": "HSR Layout",
+            "target_evidence_quote": "Send an ambulance to HSR Layout ASAP.",
             "confirmed_hazards": [
                 {
-                    "location": "Bridge B",
-                    "hazard": "bridge collapsed",
+                    "location": "Domlur Flyover",
+                    "hazard": "flyover collapsed",
                     "blocks_ground": True,
                     "blocks_air": False,
-                    "evidence_quote": "It's Bridge B that collapsed.",
+                    "evidence_quote": "It's Domlur Flyover that collapsed.",
                 },
                 {
-                    "location": "Sector 12",
-                    "hazard": "downed power lines and chemical smoke",
+                    "location": "ORR",
+                    "hazard": "knee-deep flood water",
+                    "blocks_ground": True,
+                    "blocks_air": False,
+                    "evidence_quote": "Outer Ring Road has knee-deep flood water",
+                },
+                {
+                    "location": "Manipal",
+                    "hazard": "downed power lines with smoke",
                     "blocks_ground": True,
                     "blocks_air": True,
-                    "evidence_quote": "Sector 12 has downed power lines and chemical smoke",
+                    "evidence_quote": "Manipal Hospital has downed power lines with smoke.",
                 },
                 {
-                    "location": "Mystery Overpass",
+                    "location": "Whitefield",
                     "hazard": "rubble blockage",
                     "blocks_ground": True,
                     "blocks_air": False,
-                    "evidence_quote": "Mystery Overpass is blocked by rubble.",
+                    "evidence_quote": "Whitefield has rubble blockage.",
                 },
             ],
             "unconfirmed_rumors": [
                 {
-                    "location": "S8",
-                    "summary": "Sector 8 might be on fire",
-                    "evidence_quote": "Someone on Twitter said Sector 8 might be on fire, unconfirmed.",
+                    "location": "Koramangala",
+                    "summary": "Koramangala might be flooded",
+                    "evidence_quote": "Someone online said Koramangala might be flooded, unconfirmed.",
                 }
             ],
             "retracted_false_alarms": [
                 {
-                    "location": "Bridge A",
-                    "summary": "Bridge A washout retracted; passable",
-                    "evidence_quote": "Unit 2 just drove across Bridge A, it's totally fine!",
+                    "location": "MG Road",
+                    "summary": "MG Road washout retracted; passable",
+                    "evidence_quote": "Unit 2 just drove across MG Road, it's totally passable!",
                 }
             ],
             "confidence_score": 0.94,
@@ -110,18 +117,22 @@ class TestAgnesExtraction:
         assert result.status == "valid_intel"
         assert result.missing_requirements == []
         assert result.asset_requested == "ambulance"
-        assert result.start_node == "S1"
-        assert result.target == "S19"
+        assert result.start_node == "B01"
+        assert result.target == "B27"
         assert result.target_evidence_quote in transcript
 
-        assert len(result.confirmed_hazards) == 3
-        edge_h, node_h, unmapped_h = result.confirmed_hazards
-        assert edge_h.graph_ref_type == "edge"
-        assert edge_h.graph_ref == ["S7", "S12"]
-        assert edge_h.evidence_quote in transcript
+        assert len(result.confirmed_hazards) == 4
+        single_edge_h, multi_edge_h, node_h, unmapped_h = result.confirmed_hazards
+        assert single_edge_h.graph_ref_type == "edge"
+        assert single_edge_h.graph_ref == ["B12", "B14"]
+        assert single_edge_h.evidence_quote in transcript
+
+        assert multi_edge_h.graph_ref_type == "edge"
+        assert isinstance(multi_edge_h.graph_ref, list) and len(multi_edge_h.graph_ref) >= 3
+        assert isinstance(multi_edge_h.graph_ref[0], list)
 
         assert node_h.graph_ref_type == "node"
-        assert node_h.graph_ref == "S12"
+        assert node_h.graph_ref == "B13"
         assert node_h.blocks_air is True
 
         assert unmapped_h.graph_ref_type == "unmapped"
@@ -152,8 +163,9 @@ class TestAgnesExtraction:
         assert create_kwargs["temperature"] == config.AGNES_TEMPERATURE
         assert create_kwargs["response_format"] == {"type": "json_object"}
         system_prompt = create_kwargs["messages"][0]["content"]
-        assert "Bridge B (S7 <-> S12)" in system_prompt
-        assert "Greenwood Community Center -> S19" in system_prompt
+        assert "B01: Majestic / Command HQ" in system_prompt
+        assert "Silk Board Flyover" in system_prompt
+        assert "Outer Ring Road" in system_prompt
 
     def test_invalid_input_transcript_returns_missing_requirements(self, mock_agnes_openai):
         raw_payload = {
@@ -173,14 +185,14 @@ class TestAgnesExtraction:
         )
 
         result = agnes_client.extract_disaster_intel(
-            "It's raining really hard out here, please advise."
+            "Heavy monsoon rain across south Bengaluru, please advise."
         )
 
         assert result.status == "invalid_input"
         assert result.missing_requirements == ["target", "asset_requested", "hazard_location"]
         assert result.asset_requested is None
         assert result.target is None
-        assert result.start_node == "S1"
+        assert result.start_node == "B01"
         assert result.confirmed_hazards == []
         assert result.confidence_score == pytest.approx(0.12)
 
@@ -190,9 +202,9 @@ class TestAgnesExtraction:
                 "status": "valid_intel",
                 "missing_requirements": [],
                 "asset_requested": "drone",
-                "start_node": "S1",
-                "target": "S25",
-                "target_evidence_quote": "drone to S25",
+                "start_node": "B01",
+                "target": "B27",
+                "target_evidence_quote": "drone to HSR Layout",
                 "confirmed_hazards": [],
                 "unconfirmed_rumors": [],
                 "retracted_false_alarms": [],
@@ -203,7 +215,7 @@ class TestAgnesExtraction:
             make_mock_chat_completion(content=raw_json, include_usage=False)
         )
 
-        result = agnes_client.extract_disaster_intel("Send drone to S25 immediately.")
+        result = agnes_client.extract_disaster_intel("Send drone to HSR Layout immediately.")
 
         create_kwargs = mock_agnes_openai.create_calls[0]
         sys_len = len(create_kwargs["messages"][0]["content"])
@@ -215,13 +227,12 @@ class TestAgnesExtraction:
         assert result.telemetry.actual_cost_usd == 0.0
         assert result.telemetry.estimated_commercial_cost_usd > 0.0
 
-        # Partial usage (None token counts) also falls back cleanly
         partial_resp = SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content=raw_json))],
             usage=SimpleNamespace(prompt_tokens=None, completion_tokens=50),
         )
         mock_agnes_openai.set_outcomes(partial_resp)
-        second = agnes_client.extract_disaster_intel("Send drone to S25 immediately.")
+        second = agnes_client.extract_disaster_intel("Send drone to HSR Layout immediately.")
         assert second.telemetry.token_source == "local_estimate"
 
 
@@ -236,9 +247,9 @@ class TestResilienceRetriesAndErrors:
                 "status": "valid_intel",
                 "missing_requirements": [],
                 "asset_requested": "truck",
-                "start_node": "S1",
-                "target": "S19",
-                "target_evidence_quote": "truck to S19",
+                "start_node": "B01",
+                "target": "B28",
+                "target_evidence_quote": "truck to Bellandur",
                 "confirmed_hazards": [],
                 "unconfirmed_rumors": [],
                 "retracted_false_alarms": [],
@@ -250,7 +261,7 @@ class TestResilienceRetriesAndErrors:
             make_mock_chat_completion(content=ok_payload),
         )
 
-        result = agnes_client.extract_disaster_intel("Need supply truck to S19.")
+        result = agnes_client.extract_disaster_intel("Need supply truck to Bellandur.")
 
         assert result.status == "valid_intel"
         assert result.asset_requested == "truck"
@@ -274,7 +285,7 @@ class TestResilienceRetriesAndErrors:
     ):
         with pytest.raises(expected_exc) as exc_info:
             agnes_client.extract_disaster_intel(
-                "Send ambulance to S19.",
+                "Send ambulance to HSR Layout.",
                 simulate_error=simulate_code,
             )
 
@@ -288,8 +299,8 @@ class TestResilienceRetriesAndErrors:
         fast_tenacity_sleep,
     ):
         req = BaselineRouteRequest(
-            start_node="S1",
-            target_node="S19",
+            start_node="B01",
+            target_node="B27",
             asset_type="ambulance",
             hazards=[],
             simulate_error="429",
@@ -306,7 +317,7 @@ class TestResilienceRetriesAndErrors:
         fast_tenacity_sleep,
     ):
         with pytest.raises(ValueError, match="NO_API_KEY"):
-            agnes_client.extract_disaster_intel("Send ambulance to S19.")
+            agnes_client.extract_disaster_intel("Send ambulance to HSR Layout.")
 
         assert len(fast_tenacity_sleep) == 0
 
@@ -314,7 +325,7 @@ class TestResilienceRetriesAndErrors:
         mock_agnes_openai.set_outcomes(make_mock_chat_completion(content="{not valid json"))
 
         with pytest.raises(json.JSONDecodeError):
-            agnes_client.extract_disaster_intel("Send ambulance to S19.")
+            agnes_client.extract_disaster_intel("Send ambulance to HSR Layout.")
 
         assert len(mock_agnes_openai.create_calls) == 1
 
@@ -326,20 +337,24 @@ class TestBaselineComparison:
     ):
         hazards = [
             HazardInput(
-                location="Bridge B",
+                location="Domlur Flyover",
                 hazard="collapsed",
                 blocks_ground=True,
                 blocks_air=False,
             )
         ]
-        expected_hybrid = compute_hybrid_route("S1", "S19", "ambulance", hazards)
+        expected_hybrid = compute_hybrid_route("B01", "B27", "ambulance", hazards)
         mock_agnes_openai.set_outcomes(
-            make_mock_chat_completion(content="{broken-baseline-json", prompt_tokens=520, completion_tokens=19)
+            make_mock_chat_completion(
+                content="{broken-baseline-json",
+                prompt_tokens=520,
+                completion_tokens=19,
+            )
         )
 
         req = BaselineRouteRequest(
-            start_node="S1",
-            target_node="S19",
+            start_node="B01",
+            target_node="B27",
             asset_type="ambulance",
             hazards=hazards,
         )
@@ -347,6 +362,7 @@ class TestBaselineComparison:
 
         assert isinstance(res, BaselineRouteResponse)
         assert res.ai_route is None
+        assert res.ai_route_geometry == []
         assert res.ai_claimed_time_mins is None
         assert res.actual_time_mins is None
         assert res.violations == ["BAD_JSON"]
@@ -361,33 +377,34 @@ class TestBaselineComparison:
         assert mock_agnes_openai.init_calls[0]["timeout"] == config.BASELINE_TIMEOUT_SECONDS
         assert mock_agnes_openai.init_calls[0]["max_retries"] == 0
 
-    def test_baseline_validates_blocked_crossing_and_math_error(self, mock_agnes_openai):
+    def test_baseline_validates_blocked_crossing_math_error_and_midpoints(self, mock_agnes_openai):
         hazards = [
             HazardInput(
-                location="Highway 9",
+                location="Silk Board Flyover",
                 hazard="knee-deep water",
                 blocks_ground=True,
                 blocks_air=False,
             )
         ]
-        expected_hybrid = compute_hybrid_route("S7", "S10", "ambulance", hazards)
+        expected_hybrid = compute_hybrid_route("B15", "B16", "ambulance", hazards)
         mock_agnes_openai.set_outcomes(
             make_mock_chat_completion(
-                content=json.dumps({"path": ["S7", "S8", "S9", "S10"], "total_time": 999}),
+                content=json.dumps({"path": ["B15", "B16"], "total_time": 999}),
                 prompt_tokens=510,
                 completion_tokens=30,
             )
         )
 
         req = BaselineRouteRequest(
-            start_node="S7",
-            target_node="S10",
+            start_node="B15",
+            target_node="B16",
             asset_type="ambulance",
             hazards=hazards,
         )
         res = agnes_client.run_baseline_comparison(req)
 
-        assert res.ai_route == ["S7", "S8", "S9", "S10"]
+        assert res.ai_route == ["B15", "B16"]
+        assert len(res.ai_route_geometry) > 2
         assert res.ai_claimed_time_mins == 999
         assert res.true_optimal_route == expected_hybrid.route
         assert res.true_optimal_time_mins == expected_hybrid.total_time_mins
@@ -395,11 +412,13 @@ class TestBaselineComparison:
         assert "CROSSED_BLOCKED_ROAD" in res.violations
         assert "MATH_ERROR" in res.violations
         assert len(res.violation_segments) == 1
-        assert res.violation_segments[0].u == "S8"
-        assert res.violation_segments[0].v == "S9"
+        assert res.violation_segments[0].u == "B15"
+        assert res.violation_segments[0].v == "B16"
+        assert res.violation_segments[0].midpoint_lng is not None
+        assert res.violation_segments[0].midpoint_lat is not None
 
         user_prompt = mock_agnes_openai.create_calls[0]["messages"][1]["content"]
-        assert "S8 <-> S9" in user_prompt
+        assert "B15 <-> B16" in user_prompt
 
 
 class TestKeyStore:
@@ -408,7 +427,6 @@ class TestKeyStore:
         temp_key_file,
         monkeypatch,
     ):
-        # 1. Missing both override file and env
         assert key_store.get_active_api_key(temp_key_file) == ""
         empty_status = key_store.get_key_status(temp_key_file)
         assert empty_status == KeyStatusResponse(
@@ -417,7 +435,6 @@ class TestKeyStore:
             masked_hint=None,
         )
 
-        # 2. Env fallback
         env_secret = "sk-env-secret-4321"
         monkeypatch.setenv("AGNES_API_KEY", f"  {env_secret}  ")
         assert key_store.get_active_api_key(temp_key_file) == env_secret
@@ -427,12 +444,10 @@ class TestKeyStore:
         assert env_status.masked_hint == "••••4321"
         assert env_secret not in env_status.model_dump_json()
 
-        # 3. Reject empty / whitespace custom keys
         with pytest.raises(ValueError):
             key_store.save_custom_key("   ", temp_key_file)
         assert not temp_key_file.exists()
 
-        # 4. Save custom key, verify disk persistence and override precedence
         custom_secret = "sk-custom-byok-9876"
         saved_status = key_store.save_custom_key(f"  {custom_secret}  ", temp_key_file)
         assert saved_status.has_key is True
@@ -446,7 +461,6 @@ class TestKeyStore:
         reloaded_status = key_store.get_key_status(temp_key_file)
         assert reloaded_status == saved_status
 
-        # 5. Delete custom key -> reverts to env_default, then none when env cleared
         reverted_status = key_store.delete_custom_key(temp_key_file)
         assert not temp_key_file.exists()
         assert reverted_status == env_status
@@ -515,10 +529,10 @@ class TestSQLiteDatabase:
                 operator_action="APPROVED",
                 routing_mode="HYBRID",
                 asset_type="ambulance",
-                start_node="S1",
-                target_node="S19",
-                final_route_json='["S1","S6","S11","S16","S17","S18","S19"]',
-                total_time_mins=54,
+                start_node="B01",
+                target_node="B27",
+                final_route_json='["B01","B06","B09","B19","B15","B14","B27"]',
+                total_time_mins=42,
                 extraction_latency_s=0.72,
                 compute_latency_ms=0.04,
                 actual_cost_usd=0.0,
@@ -535,10 +549,10 @@ class TestSQLiteDatabase:
                 operator_action="REVISED_AND_APPROVED",
                 routing_mode="HYBRID_PLUS_BASELINE",
                 asset_type="drone",
-                start_node="S1",
-                target_node="S25",
-                final_route_json='["S1","S7","S13","S19","S25"]',
-                total_time_mins=48,
+                start_node="B01",
+                target_node="B28",
+                final_route_json='["B01","B06","B09","B19","B15","B16","B27","B28"]',
+                total_time_mins=16,
                 baseline_violations_json='["CROSSED_BLOCKED_ROAD"]',
                 extraction_latency_s=0.65,
                 compute_latency_ms=0.05,

@@ -124,7 +124,7 @@ def health_check() -> dict[str, object]:
 
 @app.get("/api/graph", response_model=GraphDefinitionResponse)
 def get_graph() -> GraphDefinitionResponse:
-    """Return the canonical 25-node weighted grid, coordinates, and landmark aliases."""
+    """Return the canonical Bengaluru arterial road graph, coordinates, and landmark aliases."""
     return get_graph_definition()
 
 

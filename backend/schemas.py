@@ -13,10 +13,14 @@ KeySourceType = Literal["custom_override", "env_default", "none"]
 
 class GraphNode(BaseModel):
     id: str
-    row: int
-    col: int
-    x: int
-    y: int
+    name: str
+    lat: float
+    lng: float
+    category: str = "junction"
+    x: float
+    y: float
+    row: int = 0
+    col: int = 0
     aliases: list[str] = Field(default_factory=list)
 
 
@@ -24,15 +28,21 @@ class GraphEdge(BaseModel):
     u: str
     v: str
     weight: int
-    label: Optional[str] = None
+    distance_km: float = 0.0
+    label: str
+    aliases: list[str] = Field(default_factory=list)
+    coords: list[list[float]] = Field(default_factory=list)
 
 
 class LandmarkAlias(BaseModel):
     type: Literal["edge", "node"]
-    ref: Union[list[str], str]
+    ref: Union[list[str], list[list[str]], str]
 
 
 class GraphDefinitionResponse(BaseModel):
+    region_id: str = "bengaluru"
+    region_name: str = "Bengaluru, India"
+    center: list[float] = Field(default_factory=lambda: [77.5946, 12.9716])
     nodes: list[GraphNode]
     edges: list[GraphEdge]
     landmark_aliases: dict[str, LandmarkAlias]
@@ -58,7 +68,7 @@ class HazardInput(BaseModel):
 
 class ResolvedHazard(HazardInput):
     graph_ref_type: Optional[Literal["edge", "node", "unmapped"]] = None
-    graph_ref: Optional[Union[list[str], str]] = None
+    graph_ref: Optional[Union[list[str], list[list[str]], str]] = None
 
 
 class RumorOrRetraction(BaseModel):
@@ -77,7 +87,7 @@ class ExtractedIntelResponse(BaseModel):
     status: ExtractStatus
     missing_requirements: list[str] = Field(default_factory=list)
     asset_requested: Optional[AssetType] = None
-    start_node: str = "S1"
+    start_node: str = "B01"
     target: Optional[str] = None
     target_evidence_quote: Optional[str] = None
     confirmed_hazards: list[ResolvedHazard] = Field(default_factory=list)
@@ -88,7 +98,7 @@ class ExtractedIntelResponse(BaseModel):
 
 
 class RouteRequest(BaseModel):
-    start_node: str = "S1"
+    start_node: str = "B01"
     target_node: str
     asset_type: AssetType
     hazards: list[HazardInput] = Field(default_factory=list)
@@ -101,10 +111,14 @@ class BaselineRouteRequest(RouteRequest):
 class RouteResponse(BaseModel):
     route: Optional[list[str]] = None
     total_time_mins: Optional[int] = None
+    total_distance_km: Optional[float] = None
     compute_latency_ms: float
+    route_geometry: list[list[float]] = Field(default_factory=list)
     blocked_edges: list[list[str]] = Field(default_factory=list)
     blocked_nodes: list[str] = Field(default_factory=list)
+    excluded_edges_count: int = 0
     unmapped_locations: list[str] = Field(default_factory=list)
+    route_street_names: list[str] = Field(default_factory=list)
     error: Optional[str] = None
 
 
@@ -112,10 +126,13 @@ class ViolationSegment(BaseModel):
     u: str
     v: str
     reason: Literal["HALLUCINATED_EDGE", "CROSSED_BLOCKED_ROAD"]
+    midpoint_lng: Optional[float] = None
+    midpoint_lat: Optional[float] = None
 
 
 class BaselineRouteResponse(BaseModel):
     ai_route: Optional[list[str]] = None
+    ai_route_geometry: list[list[float]] = Field(default_factory=list)
     ai_claimed_time_mins: Optional[int] = None
     actual_time_mins: Optional[int] = None
     true_optimal_route: Optional[list[str]] = None
