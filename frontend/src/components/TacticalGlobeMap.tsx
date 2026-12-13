@@ -279,7 +279,7 @@ function buildRumorMarkerElement(): HTMLDivElement {
 function buildHospitalPlusMarkerElement(): HTMLDivElement {
   const wrap = document.createElement("div");
   wrap.className =
-    "pointer-events-none flex h-4 w-4 items-center justify-center rounded-full border border-rose-300/80 bg-[#2a0b18]/95 shadow";
+    "pointer-events-none flex h-4 w-4 items-center justify-center rounded-full border border-[#2dd4bf] bg-[#0f766e]/95 shadow";
   const svg = createSvgElement("svg", {
     width: "9",
     height: "9",
@@ -288,7 +288,7 @@ function buildHospitalPlusMarkerElement(): HTMLDivElement {
   });
   const cross = createSvgElement("path", {
     d: "M 5 1.5 V 8.5 M 1.5 5 H 8.5",
-    stroke: "#fda4af",
+    stroke: "#ffffff",
     "stroke-width": "2",
     "stroke-linecap": "round",
   });
@@ -1167,8 +1167,8 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
         filter: ["==", ["get", "category"], "hospital"],
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 2, 5, 11, 11.5],
-          "circle-color": "rgba(244, 63, 94, 0.16)",
-          "circle-stroke-color": "#fb7185",
+          "circle-color": "rgba(45, 212, 191, 0.16)",
+          "circle-stroke-color": "#2dd4bf",
           "circle-stroke-width": 1.5,
         },
       });
@@ -1212,7 +1212,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isTarget"],
             ["case", ["get", "isDeadEnd"], "#7f1d1d", "#0e7490"],
             ["==", ["get", "category"], "hospital"],
-            "#311022",
+            "#0f766e",
             ["get", "isOnHybrid"],
             "#1d4ed8",
             "#0f172a",
@@ -1226,7 +1226,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isTarget"],
             ["case", ["get", "isDeadEnd"], "#ef4444", "#22d3ee"],
             ["==", ["get", "category"], "hospital"],
-            "#fb7185",
+            "#2dd4bf",
             ["get", "isOnHybrid"],
             "#60a5fa",
             "#64748b",
@@ -1268,7 +1268,7 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
             ["get", "isTarget"],
             "#67e8f9",
             ["==", ["get", "category"], "hospital"],
-            "#fda4af",
+            "#99f6e4",
             "#cbd5e1",
           ],
           "text-halo-color": "#050912",
@@ -1900,147 +1900,211 @@ export const TacticalGlobeMap: React.FC<TacticalGlobeMapProps> = ({
           </div>
 
           {/* Compact Verdict Comparison Card */}
-          <div className="rounded border border-[#243652] bg-[#070E1B]/92 p-2.5 shadow-2xl backdrop-blur-md">
-            <div className="flex items-center justify-between gap-2 border-b border-[#192840] pb-1.5">
-              <div className="flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5 text-cyan-400" />
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-200">
-                  Verdict Comparison
-                </span>
-              </div>
-              {hybridRoute ? (
-                hybridRoute.error ? (
-                  <span className="rounded border border-red-500/55 bg-red-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-200">
-                    DEAD-END
-                  </span>
-                ) : (
+          {(() => {
+            const safetyViolationTags = new Set([
+              "CROSSED_BLOCKED_ROAD",
+              "HALLUCINATED_EDGE",
+              "IGNORED_UNREACHABLE_TARGET",
+              "INVALID_ENDPOINTS_OR_EMPTY",
+              "BAD_JSON",
+            ]);
+            const violations = baselineResult?.violations ?? [];
+            const hasViolations = violations.length > 0;
+            const hasSafetyViolation = violations.some((v) =>
+              safetyViolationTags.has(v),
+            );
+            const isMathMismatch = violations.includes("MATH_ERROR");
+
+            let headerPill: React.ReactNode = (
+              <span className="font-mono text-[9px] text-slate-400">STANDBY</span>
+            );
+
+            if (baselineEnabled && baselineResult) {
+              if (!hasViolations) {
+                headerPill = (
                   <span className="inline-flex items-center gap-1 rounded border border-emerald-500/45 bg-emerald-950/60 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
                     <CheckCircle2 className="h-2.5 w-2.5" />
-                    <span>OPTIMAL</span>
+                    <span>VERIFIED</span>
                   </span>
-                )
-              ) : (
-                <span className="font-mono text-[9px] text-slate-400">STANDBY</span>
-              )}
-            </div>
-
-            {/* Hybrid Row */}
-            <div className="mt-2 rounded border border-sky-500/30 bg-[#091426]/90 px-2.5 py-1.5">
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-sky-200">
-                  <RouteIcon className="h-3 w-3 text-sky-400" />
-                  <span>Hybrid ({assetType})</span>
-                </span>
-                <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
-                  {hybridRoute ? `${hybridRoute.compute_latency_ms.toFixed(2)} ms` : "—"}
-                </span>
-              </div>
-
-              {hybridRoute ? (
-                hybridRoute.error ? (
-                  <p className="mt-1 font-mono text-[10px] text-red-300">
-                    {hybridRoute.error} · {hybridRoute.excluded_edges_count} links excluded
-                  </p>
-                ) : (
-                  <div className="mt-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-bold text-slate-100 tabular-nums">
-                      <span>
-                        {hybridRoute.total_distance_km !== null
-                          ? `${hybridRoute.total_distance_km.toFixed(2)} km`
-                          : "—"}
-                      </span>
-                      <span className="text-slate-500">·</span>
-                      <span>
-                        {hybridRoute.total_time_mins !== null
-                          ? `${hybridRoute.total_time_mins} min`
-                          : "—"}
-                      </span>
-                      <span className="text-slate-500">·</span>
-                      <span className="text-[10px] font-normal text-slate-300">
-                        {hybridRoute.excluded_edges_count} links excluded
-                      </span>
-                    </div>
-                    {hybridRoute.route_street_names.length > 0 && (
-                      <p
-                        className="truncate font-mono text-[9px] text-slate-400"
-                        title={hybridRoute.route_street_names.join(" → ")}
-                      >
-                        via {hybridRoute.route_street_names.join(" → ")}
-                      </p>
-                    )}
-                  </div>
-                )
-              ) : (
-                <p className="mt-1 text-[10px] text-slate-400">
-                  Approve intel in HITL panel to compute Bengaluru path.
-                </p>
-              )}
-            </div>
-
-            {/* AI-Only Baseline Row */}
-            {(baselineLoading || baselineResult) && (
-              <div className="mt-1.5 rounded border border-orange-500/35 bg-[#160F08]/90 px-2.5 py-1.5">
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-orange-200">
-                    <Cpu className="h-3 w-3 text-orange-400" />
-                    <span>AI-Only (Agnes)</span>
+                );
+              } else if (hasSafetyViolation) {
+                headerPill = (
+                  <span className="rounded border border-red-500/55 bg-red-950/75 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-200">
+                    AI FAILED
                   </span>
-                  {baselineLoading ? (
-                    <Loader2 className="h-3 w-3 animate-spin text-orange-300" />
-                  ) : baselineResult ? (
-                    <span
-                      className={`font-mono text-[9px] font-bold ${
-                        baselineResult.is_optimal ? "text-emerald-300" : "text-red-300"
-                      }`}
-                    >
-                      {baselineResult.is_optimal ? "MATCHED" : "UNSAFE / SUBOPTIMAL"}
+                );
+              } else {
+                headerPill = (
+                  <span className="rounded border border-amber-500/55 bg-amber-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-amber-200">
+                    {violations.length} {violations.length === 1 ? "VIOLATION" : "VIOLATIONS"}
+                  </span>
+                );
+              }
+            } else if (hybridRoute) {
+              if (hybridRoute.error) {
+                headerPill = (
+                  <span className="rounded border border-red-500/55 bg-red-950/70 px-1.5 py-0.5 font-mono text-[9px] font-bold text-red-200">
+                    NO ROUTE
+                  </span>
+                );
+              } else {
+                headerPill = (
+                  <span className="inline-flex items-center gap-1 rounded border border-emerald-500/45 bg-emerald-950/60 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-200">
+                    <CheckCircle2 className="h-2.5 w-2.5" />
+                    <span>HYBRID OPTIMAL</span>
+                  </span>
+                );
+              }
+            }
+
+            const aiStatusBadge = baselineResult ? (
+              !hasViolations ? (
+                <span className="font-mono text-[9px] font-bold text-emerald-300">
+                  MATCHED
+                </span>
+              ) : hasSafetyViolation ? (
+                <span className="font-mono text-[9px] font-bold text-red-300">
+                  UNSAFE
+                </span>
+              ) : (
+                <span className="font-mono text-[9px] font-bold text-amber-300">
+                  {isMathMismatch ? "ETA MISMATCH" : "SUBOPTIMAL"}
+                </span>
+              )
+            ) : null;
+
+            return (
+              <div className="rounded border border-[#243652] bg-[#070E1B]/92 p-2.5 shadow-2xl backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2 border-b border-[#192840] pb-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Activity className="h-3.5 w-3.5 text-cyan-400" />
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-200">
+                      Verdict Comparison
                     </span>
-                  ) : null}
+                  </div>
+                  {headerPill}
                 </div>
 
-                {baselineResult && (
-                  <div className="mt-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-200 tabular-nums">
-                      <span>
-                        Claimed:{" "}
-                        {baselineResult.ai_claimed_time_mins !== null
-                          ? `${baselineResult.ai_claimed_time_mins}m`
-                          : "—"}
-                      </span>
-                      <span className="text-slate-500">·</span>
-                      <span className="text-orange-300">
-                        Actual:{" "}
-                        {baselineResult.actual_time_mins !== null
-                          ? `${baselineResult.actual_time_mins}m`
-                          : "Invalid"}
-                      </span>
-                      <span className="text-slate-500">·</span>
-                      <span className="text-slate-400">
-                        {baselineResult.ai_latency_ms.toFixed(0)} ms
-                      </span>
-                    </div>
+                {/* Hybrid Row */}
+                <div className="mt-2 rounded border border-sky-500/30 bg-[#091426]/90 px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-sky-200">
+                      <RouteIcon className="h-3 w-3 text-sky-400" />
+                      <span>Hybrid ({assetType})</span>
+                    </span>
+                    <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
+                      {hybridRoute ? `${hybridRoute.compute_latency_ms.toFixed(2)} ms` : "—"}
+                    </span>
+                  </div>
 
-                    <div className="flex flex-wrap gap-1">
-                      {baselineResult.violations.length > 0 ? (
-                        baselineResult.violations.map((tag, idx) => (
-                          <span
-                            key={`${tag}-${idx}`}
-                            className="rounded border border-red-500/55 bg-red-950/75 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-red-200"
-                          >
-                            {tag}
+                  {hybridRoute ? (
+                    hybridRoute.error ? (
+                      <p className="mt-1 font-mono text-[10px] text-red-300">
+                        {hybridRoute.error} · {hybridRoute.excluded_edges_count} links excluded
+                      </p>
+                    ) : (
+                      <div className="mt-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] font-bold text-slate-100 tabular-nums">
+                          <span>
+                            {hybridRoute.total_distance_km !== null
+                              ? `${hybridRoute.total_distance_km.toFixed(2)} km`
+                              : "—"}
                           </span>
-                        ))
+                          <span className="text-slate-500">·</span>
+                          <span>
+                            {hybridRoute.total_time_mins !== null
+                              ? `${hybridRoute.total_time_mins} min`
+                              : "—"}
+                          </span>
+                          <span className="text-slate-500">·</span>
+                          <span className="text-[10px] font-normal text-slate-300">
+                            {hybridRoute.excluded_edges_count} links excluded
+                          </span>
+                        </div>
+                        {hybridRoute.route_street_names.length > 0 && (
+                          <p
+                            className="truncate font-mono text-[9px] text-slate-400"
+                            title={hybridRoute.route_street_names.join(" → ")}
+                          >
+                            via {hybridRoute.route_street_names.join(" → ")}
+                          </p>
+                        )}
+                      </div>
+                    )
+                  ) : (
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      Approve intel in HITL panel to compute Bengaluru path.
+                    </p>
+                  )}
+                </div>
+
+                {/* AI-Only Baseline Row */}
+                {(baselineLoading || baselineResult) && (
+                  <div className="mt-1.5 rounded border border-orange-500/35 bg-[#160F08]/90 px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-orange-200">
+                        <Cpu className="h-3 w-3 text-orange-400" />
+                        <span>AI-Only (Agnes)</span>
+                      </span>
+                      {baselineLoading ? (
+                        <Loader2 className="h-3 w-3 animate-spin text-orange-300" />
                       ) : (
-                        <span className="rounded border border-emerald-500/40 bg-emerald-950/50 px-1.5 py-0.5 font-mono text-[9px] text-emerald-200">
-                          0 Violations
-                        </span>
+                        aiStatusBadge
                       )}
                     </div>
+
+                    {baselineResult && (
+                      <div className="mt-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-slate-200 tabular-nums">
+                          <span>
+                            Claimed:{" "}
+                            {baselineResult.ai_claimed_time_mins !== null
+                              ? `${baselineResult.ai_claimed_time_mins}m`
+                              : "—"}
+                          </span>
+                          <span className="text-slate-500">·</span>
+                          <span className="text-orange-300">
+                            Actual:{" "}
+                            {baselineResult.actual_time_mins !== null
+                              ? `${baselineResult.actual_time_mins}m`
+                              : "Invalid"}
+                          </span>
+                          <span className="text-slate-500">·</span>
+                          <span className="text-slate-400">
+                            {baselineResult.ai_latency_ms.toFixed(0)} ms
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1">
+                          {hasViolations ? (
+                            violations.map((tag, idx) => {
+                              const isSafety = safetyViolationTags.has(tag);
+                              return (
+                                <span
+                                  key={`${tag}-${idx}`}
+                                  className={`rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                    isSafety
+                                      ? "border-red-500/55 bg-red-950/75 text-red-200"
+                                      : "border-amber-500/55 bg-amber-950/70 text-amber-200"
+                                  }`}
+                                >
+                                  {tag}
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="rounded border border-emerald-500/40 bg-emerald-950/50 px-1.5 py-0.5 font-mono text-[9px] text-emerald-200">
+                              0 Violations
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
+            );
+          })()}
         </div>
 
         {/* Bottom-Left HUD: Live Cursor Coordinates + Region Pack Status */}

@@ -384,7 +384,9 @@ class TestRouteAndBaselineEndpoints:
         assert drone.error is None
         assert drone.blocked_edges == []
         assert drone.excluded_edges_count == 0
-        assert len(drone.route_geometry) == len(drone.route)
+        assert drone.route == ["B01", "B27"]
+        assert drone.route_street_names == ["Direct Aerial Corridor"]
+        assert len(drone.route_geometry) == 2
         assert drone.total_time_mins is not None and amb.total_time_mins is not None
         assert drone.total_time_mins < amb.total_time_mins
         assert drone.total_distance_km < amb.total_distance_km

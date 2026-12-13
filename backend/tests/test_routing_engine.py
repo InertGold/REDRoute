@@ -10,6 +10,8 @@ from grid_config import (
 )
 from routing_engine import (
     NO_ROUTE_ERROR,
+    _append_segment_coords,
+    _haversine_km,
     _oriented_edge_coords,
     _polyline_midpoint,
     compute_hybrid_route,
@@ -216,16 +218,37 @@ class TestHybridRoutingAndPhysics:
         assert truck_res.total_time_mins == ambulance_res.total_time_mins
         assert truck_res.total_distance_km == ambulance_res.total_distance_km
 
-        # Drone ignores ground-only flood hazards and uses aerial straight-line hub geometry
+        # Drone ignores ground-only flood hazards and flies a genuine direct aerial corridor
         assert drone_res.error is None
         assert drone_res.blocked_edges == []
         assert drone_res.excluded_edges_count == 0
-        assert drone_res.route is not None
-        assert len(drone_res.route_geometry) == len(drone_res.route)
+        assert drone_res.route == ["B01", "B27"]
+        assert drone_res.route_street_names == ["Direct Aerial Corridor"]
+        assert drone_res.route_geometry == [
+            [
+                round(canonical_graph.nodes["B01"]["lng"], 6),
+                round(canonical_graph.nodes["B01"]["lat"], 6),
+            ],
+            [
+                round(canonical_graph.nodes["B27"]["lng"], 6),
+                round(canonical_graph.nodes["B27"]["lat"], 6),
+            ],
+        ]
+        expected_direct_km = round(
+            _haversine_km(
+                canonical_graph.nodes["B01"]["lng"],
+                canonical_graph.nodes["B01"]["lat"],
+                canonical_graph.nodes["B27"]["lng"],
+                canonical_graph.nodes["B27"]["lat"],
+            ),
+            2,
+        )
+        assert drone_res.total_distance_km == pytest.approx(expected_direct_km, abs=0.01)
         assert drone_res.total_time_mins < ambulance_res.total_time_mins
         assert drone_res.total_distance_km < ambulance_res.total_distance_km
 
         # Verify stitched ground route geometry is strictly contiguous from start hub to target hub
+        # and free of short U-turn backtracking lollipop spurs
         assert ambulance_res.route_geometry[0] == pytest.approx(
             [canonical_graph.nodes["B01"]["lng"], canonical_graph.nodes["B01"]["lat"]],
             abs=1e-5,
@@ -234,19 +257,73 @@ class TestHybridRoutingAndPhysics:
             [canonical_graph.nodes["B27"]["lng"], canonical_graph.nodes["B27"]["lat"]],
             abs=1e-5,
         )
+        geom = ambulance_res.route_geometry
+        for idx in range(len(geom) - 2):
+            v1x, v1y = geom[idx][0] - geom[idx + 1][0], geom[idx][1] - geom[idx + 1][1]
+            v2x, v2y = geom[idx + 2][0] - geom[idx + 1][0], geom[idx + 2][1] - geom[idx + 1][1]
+            if (v1x * v2x + v1y * v2y) > 0:
+                assert _haversine_km(geom[idx][0], geom[idx][1], geom[idx + 2][0], geom[idx + 2][1]) > 0.035
 
-    def test_drone_blocked_when_blocks_air_is_true(self, silk_board_air_and_ground_hazards):
+    def test_append_segment_coords_prunes_uturn_lollipop_spurs(self):
+        stitched: list[list[float]] = [
+            [77.580000, 12.950000],
+            [77.585000, 12.952000],
+            [77.585500, 12.952500],
+            [77.586000, 12.953500],
+        ]
+        # Next edge retraces back along [77.5860, 12.9535] -> [77.5850, 12.9520] before branching east
+        _append_segment_coords(
+            stitched,
+            [
+                [77.586000, 12.953500],
+                [77.585010, 12.952010],
+                [77.589000, 12.951000],
+            ],
+        )
+        assert [77.586000, 12.953500] not in stitched
+        assert [77.585500, 12.952500] not in stitched
+        assert stitched[0] == [77.580000, 12.950000]
+        assert stitched[-1] == [77.589000, 12.951000]
+
+        # Short forward segments must NOT be pruned
+        forward: list[list[float]] = [[77.580000, 12.950000], [77.580150, 12.950000]]
+        _append_segment_coords(forward, [[77.580150, 12.950000], [77.581000, 12.950000]])
+        assert forward == [
+            [77.580000, 12.950000],
+            [77.580150, 12.950000],
+            [77.581000, 12.950000],
+        ]
+
+    def test_drone_blocked_when_blocks_air_is_true(
+        self, canonical_graph, silk_board_air_and_ground_hazards
+    ):
         unblocked_drone = compute_hybrid_route("B15", "B16", "drone", [])
         blocked_drone = compute_hybrid_route(
             "B15", "B16", "drone", silk_board_air_and_ground_hazards
         )
 
         assert unblocked_drone.route == ["B15", "B16"]
+        assert unblocked_drone.route_street_names == ["Direct Aerial Corridor"]
         assert blocked_drone.error is None
         assert blocked_drone.blocked_edges == [["B15", "B16"]]
         assert blocked_drone.excluded_edges_count == 1
+        assert len(blocked_drone.route) > 2
         assert ("B15", "B16") not in _consecutive_pairs(blocked_drone.route)
         assert blocked_drone.total_time_mins > unblocked_drone.total_time_mins
+
+        # Air-blocked dead-end still returns NO FEASIBLE ROUTE AVAILABLE.
+        air_dead_end_hazards = [
+            HazardInput(
+                location=nbr,
+                hazard="no-fly airspace closure",
+                blocks_ground=False,
+                blocks_air=True,
+            )
+            for nbr in canonical_graph.neighbors("B28")
+        ]
+        air_dead_end = compute_hybrid_route("B01", "B28", "drone", air_dead_end_hazards)
+        assert air_dead_end.route is None
+        assert air_dead_end.error == NO_ROUTE_ERROR
 
     def test_endpoint_aliases_node_blocking_multi_segment_and_unmapped(self):
         hazards = [

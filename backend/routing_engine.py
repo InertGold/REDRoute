@@ -67,17 +67,94 @@ def _oriented_edge_coords(G: nx.Graph, u: str, v: str) -> list[list[float]]:
     return coords
 
 
+def _point_to_segment_km(pt: list[float], a: list[float], b: list[float]) -> float:
+    """Compute shortest distance in kilometers from pt to line segment [a, b]."""
+    cos_lat = math.cos(math.radians(pt[1]))
+    km_per_deg_lat = 111.132
+    km_per_deg_lng = 111.320 * cos_lat
+
+    ax, ay = (a[0] - pt[0]) * km_per_deg_lng, (a[1] - pt[1]) * km_per_deg_lat
+    bx, by = (b[0] - pt[0]) * km_per_deg_lng, (b[1] - pt[1]) * km_per_deg_lat
+
+    dx, dy = bx - ax, by - ay
+    seg_len_sq = dx * dx + dy * dy
+    if seg_len_sq <= 1e-12:
+        return math.hypot(ax, ay)
+    t = max(0.0, min(1.0, -(ax * dx + ay * dy) / seg_len_sq))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
+def _is_backtracking_pair(
+    t_prev: list[float],
+    t_end: list[float],
+    s_start: list[float],
+    s_next: list[float],
+) -> bool:
+    """Return True if outgoing vectors (t_end -> t_prev) and (s_start -> s_next) point in the same direction."""
+    v1x, v1y = t_prev[0] - t_end[0], t_prev[1] - t_end[1]
+    v2x, v2y = s_next[0] - s_start[0], s_next[1] - s_start[1]
+    return (v1x * v2x + v1y * v2y) > 0.0
+
+
+def _trim_uturn_spurs(
+    target_coords: list[list[float]],
+    seg_coords: list[list[float]],
+    tol_km: float = 0.035,
+) -> list[list[float]]:
+    """Trim back-tracking U-turn lollipop spikes where consecutive edges retrace the same stub."""
+    if len(target_coords) < 2 or len(seg_coords) < 2:
+        return seg_coords
+
+    working_seg = [list(pt) for pt in seg_coords]
+    head_idx = 0
+
+    while len(target_coords) >= 2 and len(working_seg) - head_idx >= 2:
+        t_end = target_coords[-1]
+        s_start = working_seg[head_idx]
+        if _haversine_km(t_end[0], t_end[1], s_start[0], s_start[1]) > tol_km:
+            break
+
+        t_prev = target_coords[-2]
+        s_next = working_seg[head_idx + 1]
+        if not _is_backtracking_pair(t_prev, t_end, s_start, s_next):
+            break
+
+        if _haversine_km(t_prev[0], t_prev[1], s_next[0], s_next[1]) <= tol_km:
+            target_coords.pop()
+            head_idx += 1
+            continue
+
+        if _point_to_segment_km(t_prev, s_start, s_next) <= tol_km:
+            target_coords.pop()
+            working_seg[head_idx] = list(t_prev)
+            continue
+
+        if _point_to_segment_km(s_next, t_prev, t_end) <= tol_km:
+            head_idx += 1
+            target_coords[-1] = list(s_next)
+            continue
+
+        break
+
+    return working_seg[head_idx:]
+
+
 def _append_segment_coords(
     target_coords: list[list[float]],
     seg_coords: list[list[float]],
 ) -> None:
-    """Append a directed polyline segment while deduplicating touching junction points."""
+    """Append a directed polyline segment while pruning U-turn spurs and duplicate joints."""
     if not seg_coords:
         return
-    if target_coords and target_coords[-1] == seg_coords[0]:
-        target_coords.extend(seg_coords[1:])
+    trimmed = _trim_uturn_spurs(target_coords, seg_coords)
+    if not trimmed:
+        return
+    if target_coords and _haversine_km(
+        target_coords[-1][0], target_coords[-1][1], trimmed[0][0], trimmed[0][1]
+    ) <= 0.005:
+        target_coords.extend(trimmed[1:])
     else:
-        target_coords.extend(seg_coords)
+        target_coords.extend(trimmed)
 
 
 def _polyline_midpoint(coords: list[list[float]]) -> tuple[Optional[float], Optional[float]]:
@@ -175,38 +252,64 @@ def compute_hybrid_route(
             raise nx.NetworkXNoPath()
 
         if is_air:
-            for u, v in G.edges():
-                air_km = _haversine_km(
-                    float(G.nodes[u]["lng"]),
-                    float(G.nodes[u]["lat"]),
-                    float(G.nodes[v]["lng"]),
-                    float(G.nodes[v]["lat"]),
-                )
-                G[u][v]["air_km"] = air_km
-                G[u][v]["air_weight"] = (air_km / DRONE_SPEED_KMH) * 60.0
-
-            path = nx.dijkstra_path(G, start_node, target_node, weight="air_weight")
-            if len(path) == 1:
+            if start_node == target_node:
+                path = [start_node]
                 total_time = 0
                 total_distance_km = 0.0
+                route_geometry = [
+                    [
+                        round(float(G.nodes[start_node]["lng"]), 6),
+                        round(float(G.nodes[start_node]["lat"]), 6),
+                    ]
+                ]
+            elif not blocked_edges and not blocked_nodes:
+                # Unobstructed airspace: genuine direct straight-line aerial vector
+                start_lng = float(G.nodes[start_node]["lng"])
+                start_lat = float(G.nodes[start_node]["lat"])
+                target_lng = float(G.nodes[target_node]["lng"])
+                target_lat = float(G.nodes[target_node]["lat"])
+                direct_km = _haversine_km(start_lng, start_lat, target_lng, target_lat)
+                path = [start_node, target_node]
+                total_distance_km = round(direct_km, 2)
+                total_time = max(1, int(round((direct_km / DRONE_SPEED_KMH) * 60.0)))
+                route_geometry = [
+                    [round(start_lng, 6), round(start_lat, 6)],
+                    [round(target_lng, 6), round(target_lat, 6)],
+                ]
+                route_street_names = ["Direct Aerial Corridor"]
             else:
-                raw_air_mins = sum(
-                    float(G[u][v]["air_weight"]) for u, v in zip(path, path[1:])
-                )
-                total_time = max(1, int(round(raw_air_mins)))
-                total_distance_km = round(
-                    sum(float(G[u][v]["air_km"]) for u, v in zip(path, path[1:])),
-                    2,
-                )
+                for u, v in G.edges():
+                    air_km = _haversine_km(
+                        float(G.nodes[u]["lng"]),
+                        float(G.nodes[u]["lat"]),
+                        float(G.nodes[v]["lng"]),
+                        float(G.nodes[v]["lat"]),
+                    )
+                    G[u][v]["air_km"] = air_km
+                    G[u][v]["air_weight"] = (air_km / DRONE_SPEED_KMH) * 60.0
 
-            route_geometry = [
-                [round(float(G.nodes[n]["lng"]), 6), round(float(G.nodes[n]["lat"]), 6)]
-                for n in path
-            ]
-            for u, v in zip(path, path[1:]):
-                label = str(G[u][v].get("label") or "")
-                if label and (not route_street_names or route_street_names[-1] != label):
-                    route_street_names.append(label)
+                path = nx.dijkstra_path(G, start_node, target_node, weight="air_weight")
+                if len(path) == 1:
+                    total_time = 0
+                    total_distance_km = 0.0
+                else:
+                    raw_air_mins = sum(
+                        float(G[u][v]["air_weight"]) for u, v in zip(path, path[1:])
+                    )
+                    total_time = max(1, int(round(raw_air_mins)))
+                    total_distance_km = round(
+                        sum(float(G[u][v]["air_km"]) for u, v in zip(path, path[1:])),
+                        2,
+                    )
+
+                route_geometry = [
+                    [round(float(G.nodes[n]["lng"]), 6), round(float(G.nodes[n]["lat"]), 6)]
+                    for n in path
+                ]
+                for u, v in zip(path, path[1:]):
+                    label = str(G[u][v].get("label") or "")
+                    if label and (not route_street_names or route_street_names[-1] != label):
+                        route_street_names.append(label)
         else:
             path = nx.dijkstra_path(G, start_node, target_node, weight="weight")
             if len(path) == 1:
