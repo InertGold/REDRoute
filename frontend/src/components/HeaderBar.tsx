@@ -69,16 +69,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#1B263B] bg-[#090E17]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-3.5">
+    <header className="sticky top-0 z-30 border-b border-[#1B263B] bg-[#070B13]/95 backdrop-blur-md">
+      <div className="mx-auto flex max-w-[1920px] flex-wrap items-center justify-between gap-3 px-4 py-2 lg:px-5">
+        <div className="flex items-center gap-3">
           <div
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-red-500/45 bg-[#160B10]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-red-500/45 bg-[#160B10]"
             aria-hidden="true"
           >
             <svg
               viewBox="0 0 28 28"
-              className="h-6 w-6"
+              className="h-5 w-5"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
             >
@@ -113,13 +113,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 Extraction, Not Execution
               </p>
             </div>
-            <p className="font-mono text-[11px] text-slate-400">
-              Disaster Response Operations Console
+            <p className="font-mono text-[10px] text-slate-400">
+              Bengaluru Geospatial Rescue Operations Console · 3D Globe ↔ Street Graph
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {backendOnline !== null && (
             <span
               className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 font-mono text-[11px] ${
@@ -158,7 +158,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           <button
             type="button"
             onClick={onOpenSettings}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#2B3D5B] bg-[#0F1829] px-3 py-1.5 text-xs font-semibold text-slate-100 transition-colors duration-150 hover:border-blue-400/60 hover:bg-[#162238] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#2B3D5B] bg-[#0F1829] px-3 py-1.5 text-xs font-semibold text-slate-100 transition-colors duration-150 hover:border-cyan-400/60 hover:bg-[#162238] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
             <Settings className="h-3.5 w-3.5 text-slate-300" />
             <span>Settings</span>

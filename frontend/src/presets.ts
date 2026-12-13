@@ -11,12 +11,12 @@ export const DEMO_PRESETS: DemoPreset[] = [
   {
     id: "contradictory-flood",
     shortLabel: "Preset 1: Contradictory Flood",
-    title: "Contradictory Flood & Drone/Ambulance Physics",
+    title: "Contradictory Flood & Drone vs. Ambulance Physics",
     badge: "Retraction + Rumor + Physics",
     expectedOutcome:
-      "Clears Bridge A retraction, isolates Bridge B & Highway 9 ground blocks, flags Sector 12 fire rumor, routes ambulance to S19 (then drone flies over Highway 9).",
+      "Retracts MG Road washout, blocks Domlur Flyover, Silk Board Flyover & Outer Ring Road on ground, isolates Koramangala transformer fire rumor, routes ambulance from Majestic (B01) to HSR Layout (B27) while a drone flies directly over flooded links.",
     transcript:
-      "Unit 4 to Base: Bridge A is completely washed out, wait—hold on—Unit 2 just drove across Bridge A, it's totally fine! It's Bridge B that collapsed. Highway 9 has knee-deep water so ambulances can't pass, though a drone could fly over it. Someone on social media said Sector 12 might be on fire, unconfirmed. We need an ambulance to Sector 19 (Greenwood Community Center) ASAP.",
+      "Unit 4 to Majestic: MG Road is completely washed out, wait—hold on—Unit 2 just drove across MG Road, it's totally fine! It's Domlur Flyover that collapsed and blocked all ground traffic. Silk Board Flyover and Outer Ring Road have knee-deep flood water so ambulances cannot pass, though a drone could fly straight over them. Someone on social media claimed Koramangala has a transformer fire, completely unconfirmed. We need an ambulance from Majestic to HSR Layout ASAP.",
   },
   {
     id: "vague-invalid",
@@ -25,26 +25,27 @@ export const DEMO_PRESETS: DemoPreset[] = [
     badge: "Invalid Input Gate",
     expectedOutcome:
       "Triggers status='invalid_input' and halts dispatch with 'More Intel Required' listing missing target, asset, and hazard location.",
-    transcript: "It's raining really hard out here, visibility is low, please advise.",
+    transcript:
+      "Heavy rain near Indiranagar, visibility is really low, please advise.",
   },
   {
     id: "dead-end-blockade",
     shortLabel: "Preset 3: Dead-End Blockade",
-    title: "Total Dead-End Blockade Around Central Hospital",
+    title: "Total Dead-End Blockade Around Bellandur (B28)",
     badge: "Severed Graph Safety",
     expectedOutcome:
-      "Blocks Sector 19, Sector 20, and Sector 24 across all ground/air corridors into S25, forcing NetworkX to return 'NO FEASIBLE ROUTE AVAILABLE.'",
+      "Blocks all adjacent entry hubs into Bellandur / ORR (B28) — Manipal Hospital (B13), Koramangala Sony Signal (B14), and HSR Layout (B27) — forcing NetworkX to return 'NO FEASIBLE ROUTE AVAILABLE.'",
     transcript:
-      "Dispatch urgent from Base: We need an ambulance to Central Hospital (Sector 25) immediately for trauma evac. Structural collapse has completely buried Sector 19 and Sector 20, and live high-voltage downed power lines have sealed off Sector 24 to both ground vehicles and drones.",
+      "Dispatch urgent from Majestic: We need an ambulance to Bellandur (B28) immediately for trauma evac. Structural collapse and live high-voltage downed power lines have completely sealed off Manipal Hospital, Koramangala Sony Signal, and HSR Layout to both ground vehicles and drones.",
   },
   {
     id: "multi-hazard-peak",
     shortLabel: "Preset 4: Multi-Hazard Peak",
-    title: "Multi-Hazard Peak Load Arterial Detour",
-    badge: "6-Corridor Detour Stress",
+    title: "Multi-Hazard Peak Load Bengaluru Detour",
+    badge: "6-Arterial Detour Stress",
     expectedOutcome:
-      "Routes supply truck from Base (S1) to Central Hospital (S25) around Bridge A, Bridge B, Highway 4, Highway 9, Underpass, and River Crossing via diagonal bypasses.",
+      "Routes rescue truck from Majestic (B01) to Bellandur / ORR (B28) around 6 blocked arterials (MG Road, Residency Road, Domlur Flyover, Old Airport Road, Silk Board Flyover, and Outer Ring Road) via surviving northern/southern corridors.",
     transcript:
-      "Command HQ to Logistics: Dispatch a heavy rescue truck from Base to Central Hospital immediately. Bridge A, Bridge B, and Highway 4 are buckled by flash flooding, Highway 9 is blocked by a jackknifed tanker, the Underpass is submerged, and River Crossing has downed concrete barriers.",
+      "Command HQ at Majestic to Logistics: Dispatch a heavy rescue truck from Majestic to Bellandur immediately. MG Road, Residency Road, and Domlur Flyover are buckled by flash flooding, Old Airport Road is blocked by a jackknifed tanker, Silk Board Flyover is submerged, and Outer Ring Road has downed concrete barriers.",
   },
 ];

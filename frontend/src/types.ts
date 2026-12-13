@@ -17,10 +17,14 @@ export type KeySourceType = "custom_override" | "env_default" | "none";
 
 export interface GraphNode {
   id: string;
-  row: number;
-  col: number;
+  name: string;
+  lat: number;
+  lng: number;
+  category: string;
   x: number;
   y: number;
+  row: number;
+  col: number;
   aliases: string[];
 }
 
@@ -28,15 +32,21 @@ export interface GraphEdge {
   u: string;
   v: string;
   weight: number;
-  label: string | null;
+  distance_km: number;
+  label: string;
+  aliases: string[];
+  coords: number[][];
 }
 
 export interface LandmarkAlias {
   type: "edge" | "node";
-  ref: string[] | string;
+  ref: string[] | string[][] | string;
 }
 
 export interface GraphDefinitionResponse {
+  region_id: string;
+  region_name: string;
+  center: number[];
   nodes: GraphNode[];
   edges: GraphEdge[];
   landmark_aliases: Record<string, LandmarkAlias>;
@@ -62,7 +72,7 @@ export interface HazardInput {
 
 export interface ResolvedHazard extends HazardInput {
   graph_ref_type: "edge" | "node" | "unmapped" | null;
-  graph_ref: string[] | string | null;
+  graph_ref: string[] | string[][] | string | null;
 }
 
 export interface RumorOrRetraction {
@@ -105,10 +115,14 @@ export interface BaselineRouteRequest extends RouteRequest {
 export interface RouteResponse {
   route: string[] | null;
   total_time_mins: number | null;
+  total_distance_km: number | null;
   compute_latency_ms: number;
+  route_geometry: number[][];
   blocked_edges: string[][];
   blocked_nodes: string[];
+  excluded_edges_count: number;
   unmapped_locations: string[];
+  route_street_names: string[];
   error: string | null;
 }
 
@@ -118,10 +132,13 @@ export interface ViolationSegment {
   u: string;
   v: string;
   reason: ViolationReason;
+  midpoint_lng: number | null;
+  midpoint_lat: number | null;
 }
 
 export interface BaselineRouteResponse {
   ai_route: string[] | null;
+  ai_route_geometry: number[][];
   ai_claimed_time_mins: number | null;
   actual_time_mins: number | null;
   true_optimal_route: string[] | null;

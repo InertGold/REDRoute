@@ -12,22 +12,24 @@ import {
   saveKey,
 } from "./api";
 import { AuditLogWindow } from "./components/AuditLogWindow";
-import { DisasterGridMap } from "./components/DisasterGridMap";
 import { HeaderBar } from "./components/HeaderBar";
 import { HitlReviewForm } from "./components/HitlReviewForm";
 import { ProvenanceViewer } from "./components/ProvenanceViewer";
 import { ReportInputPanel } from "./components/ReportInputPanel";
 import { SettingsModal } from "./components/SettingsModal";
+import { TacticalGlobeMap } from "./components/TacticalGlobeMap";
 import { TelemetryStrip } from "./components/TelemetryStrip";
 import { ToastBanner } from "./components/ToastBanner";
 import { DEMO_PRESETS, type DemoPreset } from "./presets";
 import type {
+  AssetType,
   AuditLogCreate,
   AuditLogRecord,
   BaselineRouteResponse,
   EditableRouteDraft,
   ExtractedIntelResponse,
   GraphDefinitionResponse,
+  HazardInput,
   KeyStatusResponse,
   LandmarkAlias,
   OperatorActionType,
@@ -44,72 +46,174 @@ const INITIAL_KEY_STATUS: KeyStatusResponse = {
   masked_hint: null,
 };
 
-const FALLBACK_EDGE_ALIASES: Record<string, [string, string]> = {
-  "bridge a": ["S2", "S7"],
-  "bridge b": ["S7", "S12"],
-  "highway 4": ["S6", "S7"],
-  "highway 9": ["S8", "S9"],
-  underpass: ["S13", "S14"],
-  "north causeway": ["S3", "S4"],
-  "river crossing": ["S17", "S18"],
-  "east bypass": ["S14", "S19"],
-};
-
-const FALLBACK_EDGE_DISPLAY: Record<string, string> = {
-  "bridge a": "Bridge A",
-  "bridge b": "Bridge B",
-  "highway 4": "Highway 4",
-  "highway 9": "Highway 9",
-  underpass: "Underpass",
-  "north causeway": "North Causeway",
-  "river crossing": "River Crossing",
-  "east bypass": "East Bypass",
-};
-
 const FALLBACK_NODE_ALIASES: Record<string, string> = {
-  base: "S1",
-  "command hq": "S1",
-  "greenwood community center": "S19",
-  "central hospital": "S25",
+  majestic: "B01",
+  "command hq": "B01",
+  base: "B01",
+  "cubbon park": "B02",
+  "mg road": "B03",
+  "victoria hospital": "B08",
+  "kr market": "B08",
+  indiranagar: "B11",
+  "domlur flyover": "B12",
+  "manipal hospital": "B13",
+  manipal: "B13",
+  koramangala: "B14",
+  "koramangala sony signal": "B14",
+  "st johns hospital": "B15",
+  "silk board": "B16",
+  "silk board junction": "B16",
+  "hsr layout": "B27",
+  bellandur: "B28",
+  "bellandur orr": "B28",
+};
+
+const FALLBACK_EDGE_ALIASES: Record<string, { label: string; segments: string[][] }> = {
+  "domlur flyover": { label: "Domlur Flyover", segments: [["B12", "B14"]] },
+  "silk board flyover": { label: "Silk Board Flyover", segments: [["B15", "B16"]] },
+  "outer ring road": {
+    label: "Outer Ring Road",
+    segments: [
+      ["B21", "B22"],
+      ["B16", "B17"],
+      ["B16", "B27"],
+      ["B27", "B28"],
+    ],
+  },
+  orr: {
+    label: "Outer Ring Road",
+    segments: [
+      ["B21", "B22"],
+      ["B16", "B17"],
+      ["B16", "B27"],
+      ["B27", "B28"],
+    ],
+  },
+  "mg road": {
+    label: "MG Road",
+    segments: [
+      ["B03", "B04"],
+      ["B03", "B10"],
+    ],
+  },
+  "old airport road": {
+    label: "Old Airport Road",
+    segments: [
+      ["B10", "B12"],
+      ["B12", "B13"],
+    ],
+  },
+  "residency road": { label: "Residency Road", segments: [["B04", "B06"]] },
+  "hosur road": {
+    label: "Hosur Road",
+    segments: [
+      ["B09", "B19"],
+      ["B15", "B19"],
+    ],
+  },
 };
 
 function generateManualIncidentId(): string {
   return `MAN-${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
+function normalizeToken(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/['’.]/g, "")
+    .replace(/[-_/,()]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
 function resolveAliasEntry(
   rawLocation: string,
   graph: GraphDefinitionResponse | null,
 ): { canonicalName: string; alias: LandmarkAlias } | null {
-  const normalized = rawLocation.trim().toLowerCase().replace(/\s+/g, " ");
-  if (!normalized) return null;
+  const norm = normalizeToken(rawLocation);
+  if (!norm) return null;
 
   if (graph) {
+    // 1. Direct canonical hub ID (B01..B28 or "B01 - Majestic...")
+    const firstTok = norm.split(" ")[0]?.toUpperCase();
+    const matchedById = graph.nodes.find(
+      (n) => n.id.toUpperCase() === norm.toUpperCase() || n.id.toUpperCase() === firstTok,
+    );
+    if (matchedById && /^b\d{2}$/i.test(norm)) {
+      return {
+        canonicalName: matchedById.id,
+        alias: { type: "node", ref: matchedById.id },
+      };
+    }
+
+    // 2. Graph edge labels & aliases (multi-segment safe)
+    const edgeMatches = graph.edges.filter(
+      (e) =>
+        normalizeToken(e.label) === norm ||
+        e.aliases.some((a) => normalizeToken(a) === norm),
+    );
+    if (edgeMatches.length > 0) {
+      const canonicalLabel = edgeMatches[0].label;
+      const segments = edgeMatches.map((e) => [e.u, e.v]);
+      return {
+        canonicalName: canonicalLabel,
+        alias: {
+          type: "edge",
+          ref: segments.length === 1 ? segments[0] : segments,
+        },
+      };
+    }
+
+    // 3. Landmark aliases dictionary
     for (const [name, alias] of Object.entries(graph.landmark_aliases)) {
-      if (name.trim().toLowerCase() === normalized) {
+      if (normalizeToken(name) === norm) {
         return { canonicalName: name, alias };
       }
     }
+
+    // 4. Node names & aliases
+    for (const node of graph.nodes) {
+      if (
+        normalizeToken(node.name) === norm ||
+        node.aliases.some((a) => normalizeToken(a) === norm)
+      ) {
+        return {
+          canonicalName: node.id,
+          alias: { type: "node", ref: node.id },
+        };
+      }
+    }
+
+    if (matchedById) {
+      return {
+        canonicalName: matchedById.id,
+        alias: { type: "node", ref: matchedById.id },
+      };
+    }
   }
 
-  const sectorMatch = normalized.match(/^(?:sector\s+|s)([1-9]|1\d|2[0-5])$/i);
-  if (sectorMatch) {
-    const nodeId = `S${sectorMatch[1]}`;
+  const hubMatch = norm.match(/^b(0[1-9]|1\d|2[0-8])$/i);
+  if (hubMatch) {
+    const nodeId = `B${hubMatch[1]}`;
     return {
       canonicalName: nodeId,
       alias: { type: "node", ref: nodeId },
     };
   }
 
-  if (normalized in FALLBACK_EDGE_ALIASES) {
+  if (norm in FALLBACK_EDGE_ALIASES) {
+    const entry = FALLBACK_EDGE_ALIASES[norm];
     return {
-      canonicalName: FALLBACK_EDGE_DISPLAY[normalized],
-      alias: { type: "edge", ref: [...FALLBACK_EDGE_ALIASES[normalized]] },
+      canonicalName: entry.label,
+      alias: {
+        type: "edge",
+        ref: entry.segments.length === 1 ? [...entry.segments[0]] : entry.segments,
+      },
     };
   }
 
-  if (normalized in FALLBACK_NODE_ALIASES) {
-    const nodeId = FALLBACK_NODE_ALIASES[normalized];
+  if (norm in FALLBACK_NODE_ALIASES) {
+    const nodeId = FALLBACK_NODE_ALIASES[norm];
     return {
       canonicalName: nodeId,
       alias: { type: "node", ref: nodeId },
@@ -129,7 +233,7 @@ function normalizeNodeId(
     return String(resolved.alias.ref).toUpperCase();
   }
   const upper = raw.trim().toUpperCase();
-  return /^S([1-9]|1\d|2[0-5])$/.test(upper) ? upper : null;
+  return /^B(0[1-9]|1\d|2[0-8])$/.test(upper) ? upper : null;
 }
 
 function normalizeHazardLocationOption(
@@ -142,6 +246,26 @@ function normalizeHazardLocationOption(
     return String(resolved.alias.ref).toUpperCase();
   }
   return resolved.canonicalName;
+}
+
+function hazardsMatchRoadLabel(
+  hazardLocation: string,
+  roadLabel: string,
+  graph: GraphDefinitionResponse | null,
+): boolean {
+  const targetNorm = normalizeToken(roadLabel);
+  if (normalizeToken(hazardLocation) === targetNorm) return true;
+  const resolvedHazard = resolveAliasEntry(hazardLocation, graph);
+  const resolvedRoad = resolveAliasEntry(roadLabel, graph);
+  if (
+    resolvedHazard &&
+    resolvedRoad &&
+    resolvedHazard.alias.type === "edge" &&
+    resolvedRoad.alias.type === "edge"
+  ) {
+    return normalizeToken(resolvedHazard.canonicalName) === normalizeToken(resolvedRoad.canonicalName);
+  }
+  return false;
 }
 
 export function App() {
@@ -158,7 +282,7 @@ export function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Phase 5 Interactive Pipeline State Machine
+  // Interactive HITL Pipeline State Machine
   const [selectedPresetId, setSelectedPresetId] = useState<string | null>(
     DEMO_PRESETS[0].id,
   );
@@ -180,8 +304,10 @@ export function App() {
     null,
   );
   const [isDraftEdited, setIsDraftEdited] = useState<boolean>(false);
+  const [hasPendingDraftEdits, setHasPendingDraftEdits] = useState<boolean>(false);
 
   const [hybridRoute, setHybridRoute] = useState<RouteResponse | null>(null);
+  const [routedAssetType, setRoutedAssetType] = useState<AssetType>("ambulance");
   const [isRouting, setIsRouting] = useState<boolean>(false);
 
   const [baselineEnabled, setBaselineEnabled] = useState<boolean>(false);
@@ -260,7 +386,7 @@ export function App() {
       const msg =
         graphRes.reason instanceof ApiClientError
           ? graphRes.reason.message
-          : "Failed to load canonical 25-node graph.";
+          : "Failed to load canonical Bengaluru arterial graph.";
       failureDetails.push(msg);
     }
 
@@ -355,9 +481,11 @@ export function App() {
     setExtractedIntel(null);
     setEditableDraft(null);
     setIsDraftEdited(false);
+    setHasPendingDraftEdits(false);
     setDraftOrigin("ai");
     setApiFailoverReason(null);
     setHybridRoute(null);
+    setRoutedAssetType("ambulance");
     setBaselineEnabled(false);
     setBaselineResult(null);
     setTelemetry(null);
@@ -397,15 +525,17 @@ export function App() {
       setExtractedTranscript("");
       setExtractedIntel(null);
       setHybridRoute(null);
+      setRoutedAssetType("ambulance");
       setBaselineEnabled(false);
       setBaselineResult(null);
       setEditableDraft({
-        start_node: "S1",
-        target_node: "S19",
+        start_node: "B01",
+        target_node: "B27",
         asset_type: "ambulance",
         hazards: [],
       });
       setIsDraftEdited(false);
+      setHasPendingDraftEdits(false);
       setWorkflowStage("MANUAL_FALLBACK");
     },
     [],
@@ -419,7 +549,7 @@ export function App() {
       tone: "info",
       title: "Manual Entry Mode Unlocked",
       detail:
-        "Configure dispatch endpoints, asset type, and hazards directly for deterministic NetworkX Dijkstra routing.",
+        "Configure Bengaluru dispatch hubs, asset type, and arterial hazards directly for deterministic NetworkX Dijkstra routing.",
     });
   };
 
@@ -434,6 +564,7 @@ export function App() {
     setExtractedIntel(null);
     setEditableDraft(null);
     setIsDraftEdited(false);
+    setHasPendingDraftEdits(false);
     setDraftOrigin("ai");
     setApiFailoverReason(null);
     setHybridRoute(null);
@@ -491,7 +622,7 @@ export function App() {
         return;
       }
 
-      const normalizedStart = normalizeNodeId(intel.start_node, graph) ?? "S1";
+      const normalizedStart = normalizeNodeId(intel.start_node, graph) ?? "B01";
       const normalizedTarget = normalizeNodeId(intel.target, graph) ?? "";
 
       const initialDraft: EditableRouteDraft = {
@@ -509,6 +640,7 @@ export function App() {
 
       setEditableDraft(initialDraft);
       setIsDraftEdited(false);
+      setHasPendingDraftEdits(false);
       setWorkflowStage("AWAITING_HITL");
 
       if (intel.telemetry.retries_attempted > 0) {
@@ -523,7 +655,7 @@ export function App() {
           tone: "info",
           title: `Intel Extracted (${intel.incident_id}) — HITL Review Required`,
           detail:
-            "Verify highlighted provenance, rumors, and asset physics before approving route calculation.",
+            "Verify highlighted Bengaluru provenance, rumors, and asset physics before approving route calculation.",
         });
       }
     } catch (err) {
@@ -564,7 +696,7 @@ export function App() {
       });
 
       enterManualMode(
-        `Failover triggered after ${apiErr.errorCode} (${apiErr.retriesAttempted} ${apiErr.retriesAttempted === 1 ? "retry" : "retries"} attempted). Select sectors and hazards manually to route via NetworkX.`,
+        `Failover triggered after ${apiErr.errorCode} (${apiErr.retriesAttempted} ${apiErr.retriesAttempted === 1 ? "retry" : "retries"} attempted). Select Bengaluru hubs and hazards manually to route via NetworkX.`,
       );
     }
   };
@@ -572,9 +704,108 @@ export function App() {
   const handleChangeDraft = (next: EditableRouteDraft) => {
     setEditableDraft(next);
     setIsDraftEdited(true);
+    setHasPendingDraftEdits(true);
     setBaselineEnabled(false);
     setBaselineResult(null);
   };
+
+  const handleToggleRoadHazard = useCallback(
+    (roadLabel: string, shouldBlock: boolean) => {
+      if (workflowStage === "EXTRACTING" || isRouting) return;
+
+      setBaselineEnabled(false);
+      setBaselineResult(null);
+      setIsDraftEdited(true);
+      setHasPendingDraftEdits(true);
+
+      if (!editableDraft) {
+        setDraftOrigin("manual_fallback");
+        setApiFailoverReason(
+          `Operator toggled road hazard "${roadLabel}" directly from the Bengaluru map.`,
+        );
+        setActiveIncidentId(generateManualIncidentId());
+        setExtractedTranscript("");
+        setExtractedIntel(null);
+        setHybridRoute(null);
+        setWorkflowStage("MANUAL_FALLBACK");
+        setEditableDraft({
+          start_node: "B01",
+          target_node: "B27",
+          asset_type: "ambulance",
+          hazards: shouldBlock
+            ? [
+                {
+                  location: roadLabel,
+                  hazard: "operator ground road block (map)",
+                  blocks_ground: true,
+                  blocks_air: false,
+                  evidence_quote: null,
+                },
+              ]
+            : [],
+        });
+        showToast({
+          tone: "info",
+          title: shouldBlock
+            ? `Blocked Ground Corridor: ${roadLabel}`
+            : `Cleared Corridor: ${roadLabel}`,
+          detail:
+            "Manual Entry Mode opened with updated hazard. Click Approve & Calculate Route to compute Bengaluru path.",
+        });
+        return;
+      }
+
+      const matchingIndex = editableDraft.hazards.findIndex((h) =>
+        hazardsMatchRoadLabel(h.location, roadLabel, graph),
+      );
+
+      let nextHazards: HazardInput[];
+      if (shouldBlock) {
+        if (matchingIndex >= 0) {
+          nextHazards = editableDraft.hazards.map((h, idx) =>
+            idx === matchingIndex ? { ...h, blocks_ground: true } : h,
+          );
+        } else {
+          nextHazards = [
+            ...editableDraft.hazards,
+            {
+              location: roadLabel,
+              hazard: "operator ground road block (map)",
+              blocks_ground: true,
+              blocks_air: false,
+              evidence_quote: null,
+            },
+          ];
+        }
+      } else {
+        nextHazards = editableDraft.hazards.flatMap((h) => {
+          if (!hazardsMatchRoadLabel(h.location, roadLabel, graph)) {
+            return [h];
+          }
+          if (h.blocks_air) {
+            return [{ ...h, blocks_ground: false }];
+          }
+          return [];
+        });
+      }
+
+      setEditableDraft({
+        ...editableDraft,
+        hazards: nextHazards,
+      });
+
+      showToast({
+        tone: shouldBlock ? "warning" : "info",
+        title: shouldBlock
+          ? `Map Override: ${roadLabel} Blocked`
+          : `Map Override: ${roadLabel} Cleared`,
+        detail: hybridRoute
+          ? "Draft updated — click Recalculate Route to refresh the optimal corridor."
+          : "Draft updated — click Approve & Calculate Route when ready.",
+      });
+    },
+    [editableDraft, graph, hybridRoute, isRouting, showToast, workflowStage],
+  );
 
   const handleReject = async () => {
     if (isRouting || workflowStage === "EXTRACTING") return;
@@ -646,18 +877,24 @@ export function App() {
 
       setBackendOnline(true);
       setHybridRoute(routeRes);
+      setRoutedAssetType(editableDraft.asset_type);
+      setHasPendingDraftEdits(false);
       setWorkflowStage("ROUTED");
 
       if (routeRes.error) {
         showToast({
           tone: "error",
           title: "NO FEASIBLE ROUTE AVAILABLE.",
-          detail: `NetworkX confirmed all safe corridors from ${editableDraft.start_node} to ${editableDraft.target_node} are severed for ${editableDraft.asset_type}.`,
+          detail: `NetworkX confirmed all safe Bengaluru corridors from ${editableDraft.start_node} to ${editableDraft.target_node} are severed for ${editableDraft.asset_type}.`,
         });
       } else {
+        const distPart =
+          routeRes.total_distance_km !== null
+            ? `${routeRes.total_distance_km.toFixed(2)} km · `
+            : "";
         showToast({
           tone: "success",
-          title: `Optimal Hybrid Route Computed (${routeRes.total_time_mins} mins)`,
+          title: `Optimal Hybrid Route Computed (${distPart}${routeRes.total_time_mins} mins)`,
           detail: `${editableDraft.asset_type.toUpperCase()} path: ${routeRes.route?.join(" → ")} · ${routeRes.compute_latency_ms.toFixed(2)} ms`,
         });
       }
@@ -817,10 +1054,10 @@ export function App() {
     }
   };
 
-  // Derive preview blocked edges/nodes while in HITL/Manual review before routing,
-  // and authoritative Python-filtered blocks once routed.
+  // Derive preview blocked edges/nodes while in HITL/Manual review or after live map edits,
+  // and authoritative Python-filtered blocks when freshly routed.
   const activeBlockedOverlay = useMemo(() => {
-    if (hybridRoute) {
+    if (hybridRoute && !hasPendingDraftEdits) {
       return {
         blockedEdges: hybridRoute.blocked_edges,
         blockedNodes: hybridRoute.blocked_nodes,
@@ -843,7 +1080,21 @@ export function App() {
       if (!resolved) continue;
 
       if (resolved.alias.type === "edge" && Array.isArray(resolved.alias.ref)) {
-        blockedEdges.push(resolved.alias.ref);
+        if (
+          resolved.alias.ref.length > 0 &&
+          Array.isArray(resolved.alias.ref[0])
+        ) {
+          for (const pair of resolved.alias.ref as string[][]) {
+            if (pair.length >= 2) {
+              blockedEdges.push([String(pair[0]), String(pair[1])]);
+            }
+          }
+        } else if (resolved.alias.ref.length >= 2) {
+          blockedEdges.push([
+            String(resolved.alias.ref[0]),
+            String(resolved.alias.ref[1]),
+          ]);
+        }
       } else if (
         resolved.alias.type === "node" &&
         typeof resolved.alias.ref === "string"
@@ -853,7 +1104,7 @@ export function App() {
     }
 
     return { blockedEdges, blockedNodes };
-  }, [hybridRoute, editableDraft, graph]);
+  }, [hybridRoute, hasPendingDraftEdits, editableDraft, graph]);
 
   const activeRumorNodes = useMemo(() => {
     if (!extractedIntel) return [];
@@ -884,13 +1135,23 @@ export function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-4 px-4 py-4 sm:px-6 sm:py-5">
+      <main className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-3 px-3 py-3 sm:px-4 lg:px-5">
+        {/* Top Compact KPI Telemetry Ribbon */}
+        <TelemetryStrip
+          telemetry={telemetry}
+          hybridRoute={hybridRoute}
+          baselineResult={baselineResult}
+          baselineEnabled={baselineEnabled}
+          blockedCorridorsCount={activeBlockedOverlay.blockedEdges.length}
+          blockedNodesCount={activeBlockedOverlay.blockedNodes.length}
+        />
+
         <ToastBanner toast={toast} onDismiss={() => setToast(null)} />
 
-        {/* Split Tactical Workspace */}
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-          {/* Left Pane: Report Ingestion, Verbatim Provenance & HITL Gate */}
-          <div className="flex flex-col gap-4 lg:col-span-5">
+        {/* Map-First Palantir Command Workspace */}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
+          {/* Left Command Rail (~37% width, independently scrollable on desktop) */}
+          <div className="tactical-scroll flex w-full flex-col gap-3.5 lg:h-[calc(100vh-148px)] lg:min-h-[680px] lg:w-[37%] lg:overflow-y-auto lg:pr-1">
             <ReportInputPanel
               transcript={rawTranscript}
               selectedPresetId={selectedPresetId}
@@ -931,34 +1192,29 @@ export function App() {
             />
           </div>
 
-          {/* Right Pane: Custom 600x600 SVG Tactical Map & Verdict Comparison */}
-          <div className="lg:col-span-7">
-            <DisasterGridMap
+          {/* Right Tactical Canvas (~63% width, tall viewport-locked MapLibre Globe <-> Street Map) */}
+          <div className="h-[600px] w-full lg:h-[calc(100vh-148px)] lg:min-h-[680px] lg:w-[63%]">
+            <TacticalGlobeMap
               graph={graph}
               graphLoading={graphLoading}
-              startNode={editableDraft?.start_node ?? "S1"}
+              startNode={editableDraft?.start_node ?? "B01"}
               targetNode={editableDraft?.target_node ?? null}
+              assetType={hybridRoute && !hasPendingDraftEdits ? routedAssetType : (editableDraft?.asset_type ?? "ambulance")}
               blockedEdges={activeBlockedOverlay.blockedEdges}
               blockedNodes={activeBlockedOverlay.blockedNodes}
               rumorNodes={activeRumorNodes}
+              hazards={editableDraft?.hazards ?? []}
               hybridRoute={hybridRoute}
               baselineEnabled={baselineEnabled}
               baselineLoading={baselineLoading}
               baselineResult={baselineEnabled ? baselineResult : null}
               onToggleBaseline={(next) => void handleToggleBaseline(next)}
+              onToggleRoadHazard={handleToggleRoadHazard}
             />
           </div>
         </div>
 
-        {/* Live Cost & Latency Telemetry Strip */}
-        <TelemetryStrip
-          telemetry={telemetry}
-          hybridRoute={hybridRoute}
-          baselineResult={baselineResult}
-          baselineEnabled={baselineEnabled}
-        />
-
-        {/* SQLite-Backed Mission Audit Log Window + Export */}
+        {/* Collapsible Bottom SQLite Mission Audit Log Dock */}
         <AuditLogWindow
           logs={auditLogs}
           loading={logsLoading}

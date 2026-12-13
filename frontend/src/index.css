@@ -36,33 +36,141 @@
   background: #33486d;
 }
 
-.tactical-grid-backdrop {
-  background-image:
-    linear-gradient(to right, rgba(30, 45, 72, 0.22) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 45, 72, 0.22) 1px, transparent 1px);
-  background-size: 24px 24px;
+.globe-space-backdrop {
+  background: radial-gradient(
+    circle at 50% 46%,
+    #0a162b 0%,
+    #060d1a 52%,
+    #02050b 100%
+  );
 }
 
-@keyframes tacticalPulse {
+/* MapLibre GL v6 Dark Palantir Operations Console Theme */
+.maplibregl-map {
+  font-family: "Fira Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.maplibregl-popup.rr-tactical-popup .maplibregl-popup-content {
+  background: rgba(8, 14, 26, 0.96);
+  color: #f1f5f9;
+  border: 1px solid #263957;
+  border-radius: 6px;
+  padding: 10px 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+  min-width: 220px;
+  max-width: 280px;
+}
+
+.maplibregl-popup.rr-tactical-popup .maplibregl-popup-close-button {
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 7px;
+  right: 2px;
+  top: 2px;
+}
+
+.maplibregl-popup.rr-tactical-popup .maplibregl-popup-close-button:hover {
+  color: #f8fafc;
+  background: rgba(30, 41, 59, 0.7);
+  border-radius: 4px;
+}
+
+.maplibregl-popup.rr-tactical-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+  border-top-color: rgba(8, 14, 26, 0.96);
+}
+
+.maplibregl-popup.rr-tactical-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-bottom-color: rgba(8, 14, 26, 0.96);
+}
+
+.maplibregl-popup.rr-tactical-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: rgba(8, 14, 26, 0.96);
+}
+
+.maplibregl-popup.rr-tactical-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: rgba(8, 14, 26, 0.96);
+}
+
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgba(6, 11, 20, 0.8);
+  color: #94a3b8;
+  border: 1px solid #1e2d47;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #7dd3fc;
+}
+
+.maplibregl-ctrl-attrib-button {
+  filter: invert(0.85) hue-rotate(180deg);
+}
+
+/* Globe & Tactical Marker Animations */
+@keyframes globeBeaconPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.9;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes hazardRingPulse {
   0%,
   100% {
-    opacity: 0.9;
     transform: scale(1);
+    opacity: 0.85;
   }
   50% {
+    transform: scale(1.24);
     opacity: 0.35;
-    transform: scale(1.18);
   }
 }
 
-.target-pulse-ring {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: tacticalPulse 2.2s ease-in-out infinite;
+.rr-beacon-pulse {
+  animation: globeBeaconPulse 2.3s cubic-bezier(0.2, 0.8, 0.3, 1) infinite;
+}
+
+.rr-hazard-pulse {
+  animation: hazardRingPulse 2s ease-in-out infinite;
+}
+
+.rr-violation-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rr-violation-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 240px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  z-index: 40;
+}
+
+.rr-violation-marker:hover .rr-violation-tooltip,
+.rr-violation-marker:focus-within .rr-violation-tooltip {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .target-pulse-ring {
+  .rr-beacon-pulse,
+  .rr-hazard-pulse {
     animation: none;
   }
 }

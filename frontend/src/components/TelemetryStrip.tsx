@@ -1,6 +1,6 @@
 import React from "react";
 import {
-  Activity,
+  Ban,
   Clock,
   Coins,
   Cpu,
@@ -19,6 +19,8 @@ export interface TelemetryStripProps {
   hybridRoute: RouteResponse | null;
   baselineResult: BaselineRouteResponse | null;
   baselineEnabled: boolean;
+  blockedCorridorsCount?: number;
+  blockedNodesCount?: number;
 }
 
 const MANUAL_BASELINE_SECONDS = 180;
@@ -28,6 +30,8 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({
   hybridRoute,
   baselineResult,
   baselineEnabled,
+  blockedCorridorsCount = 0,
+  blockedNodesCount = 0,
 }) => {
   const agnesLatencyS = telemetry?.extraction_latency_s ?? null;
   const pyLatencyMs = hybridRoute?.compute_latency_ms ?? null;
@@ -44,7 +48,7 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({
     (agnesLatencyS ?? 0) + (pyLatencyMs !== null ? pyLatencyMs / 1000 : 0);
 
   let speedupHeadline = "—";
-  let speedupSubtext = `vs ${MANUAL_BASELINE_SECONDS}s manual baseline`;
+  let speedupSubtext = `vs ${MANUAL_BASELINE_SECONDS}s manual`;
 
   if (hybridRoute && totalPipelineSeconds > 0) {
     const ratio = MANUAL_BASELINE_SECONDS / totalPipelineSeconds;
@@ -56,113 +60,129 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({
     const ratio = MANUAL_BASELINE_SECONDS / agnesLatencyS;
     speedupHeadline =
       ratio >= 100 ? `~${Math.round(ratio)}×` : `~${ratio.toFixed(1)}×`;
-    speedupSubtext = `Extract pace vs ${MANUAL_BASELINE_SECONDS}s`;
+    speedupSubtext = `Extract vs ${MANUAL_BASELINE_SECONDS}s`;
   }
+
+  const totalBlocked = blockedCorridorsCount + blockedNodesCount;
 
   return (
     <section
-      aria-label="Live Performance and Cost Telemetry"
-      className="rounded-md border border-[#1B263B] bg-[#0B111C]"
+      aria-label="Live Performance and Cost Telemetry Ribbon"
+      className="rounded-md border border-[#1B263B] bg-[#090F1A]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1B263B] bg-[#0D1523] px-4 py-2">
-        <div className="flex items-center gap-2">
-          <Activity className="h-3.5 w-3.5 text-cyan-400" />
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-            Live Telemetry &amp; Cost Strip
-          </h2>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] text-slate-400">
-          {baselineEnabled && baselineResult && (
-            <span className="rounded border border-orange-500/40 bg-orange-950/35 px-2 py-0.5 text-orange-200">
-              Baseline AI: {baselineResult.ai_latency_ms.toFixed(0)} ms · +$
-              {baselineResult.telemetry.estimated_commercial_cost_usd.toFixed(6)}{" "}
-              est.
+      <div className="grid grid-cols-2 gap-2 p-2 sm:grid-cols-4 lg:grid-cols-7">
+        {/* 1. Blocked Corridors */}
+        <div
+          className={`rounded border px-2.5 py-1.5 ${
+            totalBlocked > 0
+              ? "border-red-500/40 bg-[#160A0F]"
+              : "border-[#1B2A42] bg-[#070D17]"
+          }`}
+        >
+          <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
+            <Ban
+              className={`h-3 w-3 ${
+                totalBlocked > 0 ? "text-red-400" : "text-slate-400"
+              }`}
+            />
+            <span>Blocked Corridors</span>
+          </div>
+          <div
+            className={`mt-0.5 font-mono text-xs font-semibold tabular-nums sm:text-sm ${
+              totalBlocked > 0 ? "text-red-300" : "text-slate-100"
+            }`}
+          >
+            {blockedCorridorsCount}{" "}
+            <span className="text-[11px] font-normal text-slate-400">
+              {blockedCorridorsCount === 1 ? "link" : "links"}
+              {blockedNodesCount > 0 ? ` · ${blockedNodesCount} hubs` : ""}
             </span>
-          )}
-          <span>Assumed Manual Baseline: {MANUAL_BASELINE_SECONDS}s</span>
+          </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-3 lg:grid-cols-6">
-        {/* 1. Agnes Latency */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 2. Agnes Latency */}
+        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
             <Clock className="h-3 w-3 text-blue-400" />
             <span>Agnes Latency</span>
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums">
-            {agnesLatencyS !== null && agnesLatencyS > 0
-              ? `${agnesLatencyS.toFixed(2)} s`
-              : "—"}
-          </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-            agnes-3.0-flash
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold text-slate-100 tabular-nums sm:text-sm">
+            <span>
+              {agnesLatencyS !== null && agnesLatencyS > 0
+                ? `${agnesLatencyS.toFixed(2)} s`
+                : "—"}
+            </span>
+            <span className="text-[9px] font-normal text-slate-500">flash-3.0</span>
           </div>
         </div>
 
-        {/* 2. Python Dijkstra Latency */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 3. Python Dijkstra Latency */}
+        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
             <Zap className="h-3 w-3 text-cyan-400" />
-            <span>Dijkstra Latency</span>
+            <span>Dijkstra ms</span>
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-cyan-300 tabular-nums">
-            {pyLatencyMs !== null ? `${pyLatencyMs.toFixed(2)} ms` : "—"}
-          </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-            NetworkX deterministic
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold text-cyan-300 tabular-nums sm:text-sm">
+            <span>{pyLatencyMs !== null ? `${pyLatencyMs.toFixed(2)} ms` : "—"}</span>
+            <span className="text-[9px] font-normal text-slate-500">NetworkX</span>
           </div>
         </div>
 
-        {/* 3. Tokens + Source Tag */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 4. Tokens + Source Tag */}
+        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5">
           <div className="flex items-center justify-between gap-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
-            <span className="flex items-center gap-1.5">
+            <span className="flex items-center gap-1">
               <Cpu className="h-3 w-3 text-indigo-400" />
               <span>Tokens</span>
             </span>
             {tokenSource && (
               <span
-                className={`rounded border px-1 py-0.5 font-mono text-[9px] font-semibold normal-case ${
+                className={`rounded border px-1 py-0 font-mono text-[8px] font-semibold normal-case ${
                   tokenSource === "api_usage"
                     ? "border-emerald-500/40 bg-emerald-950/40 text-emerald-300"
                     : "border-amber-500/40 bg-amber-950/40 text-amber-300"
                 }`}
               >
-                {tokenSource === "api_usage" ? "API Usage" : "Local Estimate"}
+                {tokenSource === "api_usage" ? "API" : "Est"}
               </span>
             )}
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-slate-100 tabular-nums">
-            {telemetry && totalTokens > 0 ? totalTokens.toLocaleString() : "—"}
-          </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-            {telemetry && totalTokens > 0
-              ? `${promptTokens} in + ${completionTokens} out`
-              : "prompt + completion"}
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold text-slate-100 tabular-nums sm:text-sm">
+            <span>
+              {telemetry && totalTokens > 0 ? totalTokens.toLocaleString() : "—"}
+            </span>
+            {telemetry && totalTokens > 0 && (
+              <span className="truncate text-[9px] font-normal text-slate-400">
+                {promptTokens}+{completionTokens}
+              </span>
+            )}
           </div>
         </div>
 
-        {/* 4. Actual Cost + Est. Commercial Cost */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 5. Actual Cost + Est. Commercial Cost */}
+        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
             <Coins className="h-3 w-3 text-emerald-400" />
-            <span>Actual / Est. Cost</span>
+            <span>Tier Cost</span>
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-emerald-300 tabular-nums">
-            ${actualCostUsd.toFixed(2)}{" "}
-            <span className="text-[11px] font-normal text-emerald-200/80">
-              Free Tier
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold text-emerald-300 tabular-nums sm:text-sm">
+            <span>
+              ${actualCostUsd.toFixed(2)}{" "}
+              <span className="text-[10px] font-normal text-emerald-200/80">
+                Free Tier
+              </span>
             </span>
-          </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400 tabular-nums">
-            Est. Comm: ${estCommercialCostUsd.toFixed(6)}
+            <span
+              className="hidden truncate text-[9px] font-normal text-slate-500 xl:inline"
+              title={`Estimated commercial cost: $${estCommercialCostUsd.toFixed(6)}`}
+            >
+              ${estCommercialCostUsd.toFixed(5)}
+            </span>
           </div>
         </div>
 
-        {/* 5. Retries Attempted */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 6. Retries Attempted */}
+        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
             <RotateCw
               className={`h-3 w-3 ${
@@ -171,29 +191,33 @@ export const TelemetryStrip: React.FC<TelemetryStripProps> = ({
             />
             <span>Retries</span>
           </div>
-          <div
-            className={`mt-1 font-mono text-sm font-semibold tabular-nums ${
-              retriesAttempted > 0 ? "text-amber-300" : "text-slate-100"
-            }`}
-          >
-            {retriesAttempted}
-          </div>
-          <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-            Tenacity bounded (max 2)
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold tabular-nums sm:text-sm">
+            <span
+              className={
+                retriesAttempted > 0 ? "text-amber-300" : "text-slate-100"
+              }
+            >
+              {retriesAttempted}
+            </span>
+            <span className="text-[9px] font-normal text-slate-500">
+              {baselineEnabled && baselineResult
+                ? `AI ${baselineResult.ai_latency_ms.toFixed(0)}ms`
+                : "max 2"}
+            </span>
           </div>
         </div>
 
-        {/* 6. Speedup vs 180s Manual Baseline */}
-        <div className="rounded border border-[#1B2A42] bg-[#070D17] px-3 py-2">
+        {/* 7. Speedup vs 180s Manual Baseline */}
+        <div className="col-span-2 rounded border border-[#1B2A42] bg-[#070D17] px-2.5 py-1.5 sm:col-span-1">
           <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-slate-400">
             <Gauge className="h-3 w-3 text-blue-400" />
             <span>Speedup</span>
           </div>
-          <div className="mt-1 font-mono text-sm font-semibold text-blue-300 tabular-nums">
-            {speedupHeadline}
-          </div>
-          <div className="mt-0.5 truncate font-mono text-[10px] text-slate-400">
-            {speedupSubtext}
+          <div className="mt-0.5 flex items-baseline justify-between gap-1 font-mono text-xs font-semibold text-blue-300 tabular-nums sm:text-sm">
+            <span>{speedupHeadline}</span>
+            <span className="truncate text-[9px] font-normal text-slate-400">
+              {speedupSubtext}
+            </span>
           </div>
         </div>
       </div>
